@@ -1,0 +1,17 @@
+{
+  "name": "garmin-training-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Garmin training and recovery dashboard on Supabase, with Row Level Security on every user-data table.",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "import": "node scripts/import-pull.mjs",
+    "test:rls": "bash tests/local-verify.sh",
+    "test:rls:remote": "node tests/rls.test.mjs",
+    "test:shape": "node tests/shape.test.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}

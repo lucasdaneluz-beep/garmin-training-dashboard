@@ -1,0 +1,239 @@
+// ============================================================================
+// app.js - boot, auth gate, data load, render, and the chrome around it.
+//
+// This is the only file that knows about both the DOM and the database. The view
+// modules (tiles, charts-data, verdict, nav) are pure functions of a ctx object;
+// swap any of them without touching data loading.
+// ============================================================================
+
+import { bindTooltip } from './charts.js';
+import { computeWindows } from './windows.js';
+import { buildCharts } from './charts-data.js';
+import { buildTiles } from './tiles.js';
+import { buildVerdict } from './verdict.js';
+import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
+import { loadDashboard, importPull } from './api.js';
+import { getSession, signIn, signOut, onAuthStateChange } from './auth.js';
+import { isConfigured, CONFIG_HELP } from './config.js';
+
+const $ = (s) => document.querySelector(s);
+
+const PROMPT = 'Re-pull my Garmin data for the last 28 days and give me an updated GARMIN_DATA block for my training dashboard.';
+
+// The one piece of state that is not derived: which pull we are showing.
+let DATA = null;
+
+// ---------------------------------------------------------------------------
+// screens
+// ---------------------------------------------------------------------------
+function show(screen) {
+  $('#authGate').hidden = screen !== 'auth';
+  $('#configGate').hidden = screen !== 'config';
+  $('#emptyGate').hidden = screen !== 'empty';
+  $('#dashboard').hidden = screen !== 'dashboard';
+}
+
+function showProblem(title, detail) {
+  $('#emptyTitle').textContent = title;
+  $('#emptyHint').textContent = detail || '';
+  show('empty');
+}
+
+// ---------------------------------------------------------------------------
+// render
+// ---------------------------------------------------------------------------
+function ctxFor(endDate) {
+  return { ...computeWindows(DATA, endDate), M: DATA.meta };
+}
+
+function render(endDate) {
+  const ctx = ctxFor(endDate);
+
+  $('#weekbar').replaceWith(buildWeekbar(DATA.meta, endDate, render));
+  $('#sub').innerHTML = buildSubtitle(ctx);
+  $('#foot').innerHTML = buildFooter(DATA.meta);
+  $('#verdict').replaceWith(buildVerdict(ctx));
+
+  const charts = $('#charts');
+  charts.replaceChildren(...buildCharts(ctx));
+
+  const tiles = $('#tiles');
+  tiles.replaceChildren(...buildTiles(ctx));
+}
+
+// ---------------------------------------------------------------------------
+// data
+// ---------------------------------------------------------------------------
+async function load() {
+  try {
+    const data = await loadDashboard();
+    if (!data) {
+      showProblem(
+        'No data yet',
+        'There is no imported Garmin pull on this account. Sign in and use Refresh data on the dashboard to paste a GARMIN_DATA block.'
+      );
+      return;
+    }
+    DATA = data;
+    show('dashboard');
+    render(DATA.meta.window_end);
+  } catch (err) {
+    console.error(err);
+    showProblem('Could not load your data', err.message);
+  }
+}
+
+// Validation is the original page's own, unchanged: a payload it would have
+// refused to render is refused here before it ever reaches the database.
+function validatePayload(p) {
+  if (!p || !p.meta || !Array.isArray(p.activities) || !Array.isArray(p.sleep) || !Array.isArray(p.hrv))
+    return 'That JSON is missing meta, activities, sleep or hrv.';
+
+  for (const k of ['window_start', 'window_end', 'weekly_target_km', 'pulled'])
+    if (p.meta[k] === undefined) return 'meta.' + k + ' is missing, so the page cannot work out its windows.';
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.meta.window_end) || !/^\d{4}-\d{2}-\d{2}$/.test(p.meta.window_start))
+    return 'meta.window_start and meta.window_end both need to look like 2026-12-09.';
+
+  return null;
+}
+
+async function applyPasted(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return 'That is not valid JSON. ' + err.message;
+  }
+
+  const problem = validatePayload(parsed);
+  if (problem) return problem;
+
+  try {
+    await importPull(parsed);
+  } catch (err) {
+    return 'The database rejected that import. ' + err.message;
+  }
+
+  await load();
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// chrome
+// ---------------------------------------------------------------------------
+function wireChrome() {
+  $('#refreshBtn').addEventListener('click', () => {
+    const p = $('#refreshPanel');
+    p.classList.toggle('open');
+    $('#refreshBtn').textContent = p.classList.contains('open') ? 'Close' : 'Refresh data';
+  });
+
+  $('#applyBtn').addEventListener('click', async () => {
+    const out = $('#refreshMsg');
+    out.textContent = 'Saving…';
+    out.style.color = 'var(--ink-2)';
+
+    const msg = await applyPasted($('#pasteBox').value.trim());
+    out.textContent = msg || 'Done. That pull is saved to your account and everything on the page has been rebuilt from it.';
+    out.style.color = msg ? 'var(--critical)' : 'var(--good)';
+
+    if (!msg) {
+      $('#refreshPanel').classList.remove('open');
+      $('#refreshBtn').textContent = 'Refresh data';
+      $('#pasteBox').value = '';
+    }
+  });
+
+  $('#copyBtn').addEventListener('click', () => {
+    const out = $('#refreshMsg');
+    navigator.clipboard.writeText(PROMPT).then(
+      () => {
+        out.textContent = 'Prompt copied. Paste it into your chat with Claude.';
+        out.style.color = 'var(--good)';
+      },
+      () => {
+        out.textContent = 'Copying was blocked. The prompt is in the box above, copy it by hand.';
+        out.style.color = 'var(--warning)';
+      }
+    );
+  });
+
+  $('#tblBtn').addEventListener('click', (e) => {
+    document.body.classList.toggle('tables');
+    e.target.textContent = document.body.classList.contains('tables') ? 'Chart view' : 'Table view';
+  });
+
+  $('#thBtn').addEventListener('click', (e) => {
+    const dark =
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    e.target.textContent = dark ? 'Dark' : 'Light';
+  });
+
+  $('#thBtn').textContent = matchMedia('(prefers-color-scheme:dark)').matches ? 'Light' : 'Dark';
+  $('#promptText').textContent = PROMPT;
+
+  $('#signOutBtn').addEventListener('click', async () => {
+    await signOut();
+    DATA = null;
+    show('auth');
+  });
+
+  $('#signInForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#authMsg');
+    msg.className = 'gate-msg';
+    msg.textContent = 'Signing in…';
+    $('#signInBtn').disabled = true;
+
+    try {
+      await signIn($('#email').value.trim(), $('#password').value);
+      msg.textContent = '';
+      $('#password').value = '';
+      await load();
+    } catch (err) {
+      msg.className = 'gate-msg err';
+      msg.textContent = err.message || 'Sign-in failed.';
+    } finally {
+      $('#signInBtn').disabled = false;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// boot
+// ---------------------------------------------------------------------------
+async function boot() {
+  bindTooltip($('#tt'));
+  wireChrome();
+
+  if (!isConfigured) {
+    $('#configMsg').textContent = CONFIG_HELP;
+    show('config');
+    return;
+  }
+
+  onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') {
+      DATA = null;
+      show('auth');
+    }
+  });
+
+  try {
+    const session = await getSession();
+    if (!session) {
+      show('auth');
+      return;
+    }
+    await load();
+  } catch (err) {
+    console.error(err);
+    $('#configMsg').textContent = err.message;
+    show('config');
+  }
+}
+
+boot();

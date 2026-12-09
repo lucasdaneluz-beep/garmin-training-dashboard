@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-palette="#257de0,#f47230,#00b894">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Garmin training and recovery dashboard</title>
+<meta name="description" content="A personal running dashboard built from Garmin Connect data: eight trend charts, sixteen headline metrics, week selector, table view and dark mode.">
+<link rel="stylesheet" href="./css/tokens.css">
+<link rel="stylesheet" href="./css/app.css">
+<!--
+  Pinned so the app loads without a build step. If you add a bundler later,
+  replace this import map with a normal dependency in package.json.
+-->
+<script type="importmap">
+{
+  "imports": {
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.120.0"
+  }
+}
+</script>
+</head>
+<body class="viz-root">
+
+<!-- ------------------------------------------------------------------------
+     Sign-in. NEW: the original page had no auth because it had no backend.
+     ------------------------------------------------------------------------ -->
+<section class="gate" id="authGate" hidden>
+  <div class="gate-card">
+    <h1>Training and recovery dashboard</h1>
+    <p class="sub">Sign in to load your own data.</p>
+    <form id="signInForm" autocomplete="on">
+      <label class="field">
+        <span>Email</span>
+        <input type="email" name="email" id="email" required autocomplete="username">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input type="password" name="password" id="password" required autocomplete="current-password">
+      </label>
+      <button class="ghost primary" type="submit" id="signInBtn">Sign in</button>
+    </form>
+    <p class="gate-msg" id="authMsg"></p>
+  </div>
+</section>
+
+<!-- Shown when the app has no Supabase URL / anon key yet. -->
+<section class="gate" id="configGate" hidden>
+  <div class="gate-card">
+    <h1>Not configured</h1>
+    <p class="sub" id="configMsg"></p>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------------
+     Dashboard. Markup below is the original page, unchanged apart from the
+     extra sign-out button and the ids staying as mount points.
+     ------------------------------------------------------------------------ -->
+<main id="dashboard" hidden>
+<div class="wrap">
+<header>
+ <div class="topbar">
+  <div>
+    <h1>Training and recovery dashboard</h1>
+    <p class="sub" id="sub"></p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="ghost primary" id="refreshBtn">Refresh data</button>
+    <button class="ghost" id="tblBtn">Table view</button>
+    <button class="ghost" id="thBtn">Dark</button>
+    <button class="ghost" id="signOutBtn">Sign out</button>
+  </div>
+ </div>
+</header>
+<div class="weekbar" id="weekbar"></div>
+<div class="panel" id="refreshPanel">
+  <p>This page can’t call Garmin on its own, so refreshing means dropping in a fresh pull. Applying it writes the new pull to your account and makes it the one on screen.</p>
+  <textarea id="pasteBox" placeholder="Paste a new GARMIN_DATA object here, starting with { and ending with }"></textarea>
+  <div class="row">
+    <button class="ghost primary" id="applyBtn">Apply pasted data</button>
+    <button class="ghost" id="copyBtn">Copy the prompt</button>
+    <span class="pt" id="promptText"></span>
+  </div>
+  <div id="refreshMsg"></div>
+</div>
+<div class="verdict" id="verdict"></div>
+<h2>Trends</h2>
+<div class="charts" id="charts"></div>
+<h2>Headline metrics</h2>
+<div class="grid" id="tiles"></div>
+<footer id="foot"></footer>
+</div>
+</main>
+
+<!-- Shown when the signed-in user has no imported pull yet. -->
+<section class="gate" id="emptyGate" hidden>
+  <div class="gate-card">
+    <h1 id="emptyTitle">No data yet</h1>
+    <p class="sub">There is no imported Garmin pull on this account. Open <b>Refresh data</b> on the dashboard and paste a <code>GARMIN_DATA</code> block.</p>
+    <p class="sub" id="emptyHint"></p>
+  </div>
+</section>
+
+<div class="tt" id="tt"></div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

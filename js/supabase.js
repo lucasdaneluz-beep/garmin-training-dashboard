@@ -1,0 +1,25 @@
+// ============================================================================
+// supabase.js - one client instance for the whole page.
+//
+// Created with the anon key only. Every query it makes travels with the signed
+// in user's access token, and Postgres applies the RLS policies to that token's
+// auth.uid(). There is no privileged path from this file.
+// ============================================================================
+
+import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, isConfigured, CONFIG_HELP } from './config.js';
+
+export const supabase = isConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
+
+export function requireClient() {
+  if (!supabase) throw new Error('Supabase is not configured. ' + CONFIG_HELP);
+  return supabase;
+}

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview - Garmin training dashboard</title>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<!--
+  Dev-only harness. Renders the dashboard from data/seed.json with no database
+  and no auth, so you can iterate on tiles, charts, copy and CSS without a
+  Supabase project. It imports the same view modules the real app does, so what
+  you see here is what app.js renders.
+
+  Open it through the dev server: http://localhost:5173/tests/preview.html
+  (file:// will not work, because ES modules need an http origin.)
+-->
+<body class="viz-root">
+<div class="wrap" id="wrap">
+<header>
+ <div class="topbar">
+  <div>
+    <h1>Training and recovery dashboard <span style="font-size:12px;font-weight:600;color:var(--ink-2)">(preview)</span></h1>
+    <p class="sub" id="sub"></p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="ghost" id="tblBtn">Table view</button>
+    <button class="ghost" id="thBtn">Dark</button>
+  </div>
+ </div>
+</header>
+<div class="weekbar" id="weekbar"></div>
+<div class="verdict" id="verdict"></div>
+<h2>Trends</h2>
+<div class="charts" id="charts"></div>
+<h2>Headline metrics</h2>
+<div class="grid" id="tiles"></div>
+<footer id="foot"></footer>
+</div>
+<div class="tt" id="tt"></div>
+
+<script type="module">
+import { bindTooltip } from '../js/charts.js';
+import { computeWindows } from '../js/windows.js';
+import { buildCharts } from '../js/charts-data.js';
+import { buildTiles } from '../js/tiles.js';
+import { buildVerdict } from '../js/verdict.js';
+import { buildWeekbar, buildSubtitle, buildFooter } from '../js/nav.js';
+
+const $ = (s) => document.querySelector(s);
+const DATA = await (await fetch('../data/seed.json')).json();
+
+bindTooltip($('#tt'));
+
+function render(endDate) {
+  const ctx = { ...computeWindows(DATA, endDate), M: DATA.meta };
+  $('#weekbar').replaceWith(buildWeekbar(DATA.meta, endDate, render));
+  $('#sub').innerHTML = buildSubtitle(ctx);
+  $('#foot').innerHTML = buildFooter(DATA.meta);
+  $('#verdict').replaceWith(buildVerdict(ctx));
+  $('#charts').replaceChildren(...buildCharts(ctx));
+  $('#tiles').replaceChildren(...buildTiles(ctx));
+}
+
+$('#tblBtn').addEventListener('click', (e) => {
+  document.body.classList.toggle('tables');
+  e.target.textContent = document.body.classList.contains('tables') ? 'Chart view' : 'Table view';
+});
+
+$('#thBtn').addEventListener('click', (e) => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+    || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+  e.target.textContent = dark ? 'Dark' : 'Light';
+});
+$('#thBtn').textContent = matchMedia('(prefers-color-scheme:dark)').matches ? 'Light' : 'Dark';
+
+render(DATA.meta.window_end);
+window.__previewReady = true;
+</script>
+</body>
+</html>
