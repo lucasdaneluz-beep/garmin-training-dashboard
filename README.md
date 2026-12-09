@@ -40,11 +40,70 @@ npm run import -- --email you@example.com --file data/seed.json
 
 ---
 
+## The sign-in screen is asking for an email and password
+
+Those are **not** a Vercel setting, and there is nothing to "turn on". They are a
+user in **Supabase Auth**:
+
+1. Supabase dashboard → **Authentication** → **Users** → **Add user** →
+   *Create new user*.
+2. Type your email and a password. Tick **Auto Confirm User** (otherwise Supabase
+   emails a confirmation link and sign-in fails until you click it).
+3. Use exactly that pair on the deployed page.
+
+The page has one account, but authentication is real: the session carries a real
+JWT, and every row in the database is scoped to that user's `auth.uid()` by RLS.
+
+If the deployed page instead shows a **Vercel** login screen (Vercel's own
+branding, no dark dashboard behind it), that is your project's *Deployment
+Protection*, not this app. Turn it off under
+Vercel → Project → Settings → Deployment Protection.
+
+---
+
+## Deploying to Vercel
+
+Three things have to be true, and the third is the one that bites.
+
+**1. Environment variables.** Vercel → Project → Settings → Environment
+Variables, add for *Production, Preview and Development*:
+
+| Name | Value |
+|---|---|
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `SUPABASE_ANON_KEY` | the **anon / publishable** key |
+
+Never add `SUPABASE_SERVICE_ROLE_KEY` there. It bypasses RLS, and a deployment is
+public.
+
+**2. Redeploy after adding them.** Vercel bakes environment variables in at build
+time; changing them does not update an existing deployment.
+
+**3. How those variables reach the page.** A static HTML file cannot read Vercel
+env vars — there is no server to ask. So `index.html` loads `/api/config.js`
+before the app, and `api/config.js` is a tiny serverless function that returns
+those two values. Locally, `scripts/dev-server.mjs` serves the same route from
+`.env`, so development and production take one path, not two.
+
+If the page shows **"Not configured"**, that function is missing, the env vars
+are unset, or you have not redeployed since setting them. Open
+`https://<your-deployment>/api/config.js` and look: it should say
+`window.__ENV__={"SUPABASE_URL":"https://…","SUPABASE_ANON_KEY":"eyJ…"};` with
+both values filled in.
+
+`.vercelignore` deliberately keeps `data/`, `tests/`, `supabase/` and `scripts/`
+out of the deployment: `data/seed.json` is your real HRV, resting heart rate and
+sleep data as plain JSON, and a public deployment would serve it to anyone.
+
+---
+
 ## Folder layout
 
 ```
 garmin-training-dashboard/
 ├── index.html                  page shell: gates, mount points, import map
+├── api/
+│   └── config.js               Vercel function: env vars -> window.__ENV__
 ├── css/
 │   ├── tokens.css              reset + design tokens (light/dark)
 │   └── app.css                 components, extracted verbatim from the original
@@ -71,7 +130,7 @@ garmin-training-dashboard/
 │       ├── 0002_rls.sql        RLS + 44 policies + grants
 │       └── 0003_functions.sql  import_garmin_pull() (the only server code)
 ├── scripts/
-│   ├── dev-server.mjs          static server, injects .env into index.html
+│   ├── dev-server.mjs          static server, serves /api/config.js from .env
 │   └── import-pull.mjs         loads a JSON file as a signed-in user
 └── tests/
     ├── local-verify.sh         throwaway Postgres, migrations, RLS assertions
@@ -195,9 +254,10 @@ authorises nothing. What a request may read or write is decided by the RLS
 policies. `js/config.js` has a comment saying exactly this, because it is the
 single most common way to undo everything above.
 
-`scripts/dev-server.mjs` injects `SUPABASE_URL` and `SUPABASE_ANON_KEY` from
-`.env` at request time and **never forwards `SUPABASE_SERVICE_ROLE_KEY`**, even
-when it is present in `.env`.
+`api/config.js` returns exactly two values — `SUPABASE_URL` and
+`SUPABASE_ANON_KEY` — from the host's environment. Locally, `scripts/dev-server.mjs`
+serves the identical route from `.env`. Neither ever forwards
+`SUPABASE_SERVICE_ROLE_KEY`, even when it is present.
 
 The one privileged key in the repo appears only in `tests/rls.test.mjs`, whose
 sole job is creating and deleting two throwaway users. It runs on your machine
@@ -351,6 +411,12 @@ Flagging everything I chose rather than read off the page.
     ```sql
     alter table public.garmin_pulls force row level security;  -- etc.
     ```
+
+12. **`api/config.js` and `.vercelignore` are new, and exist only because of the
+    host.** A static page cannot read Vercel environment variables, so one
+    serverless route relays the two public ones; `.vercelignore` keeps
+    `data/seed.json` (real health data) out of the public deployment. Neither
+    contains any privileged credential.
 
 ---
 

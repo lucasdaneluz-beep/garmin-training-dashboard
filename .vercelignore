@@ -1,0 +1,15 @@
+# Files that must not be served by the public deployment.
+#
+# data/seed.json is real Garmin data (HRV, resting heart rate, sleep, Body
+# Battery) in plain JSON. It is needed locally by the tests and the import
+# script, and it is not needed by the deployed page — the dashboard reads from
+# Postgres through RLS. Uploading it would publish the health data the whole
+# schema exists to protect.
+data/
+tests/
+supabase/
+scripts/
+.env
+.env.example
+package-lock.json
+README.md

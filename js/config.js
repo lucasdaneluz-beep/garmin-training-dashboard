@@ -9,14 +9,22 @@
 // The service_role key bypasses RLS entirely and MUST NEVER be put in this file
 // or anywhere else the browser can fetch. See README.md.
 //
-// Values arrive from a <script> injected by scripts/dev-server.mjs (from .env),
-// or from a literal below for a static deploy.
+// Values arrive from /api/config.js, which is a Vercel serverless function in
+// production and an equivalent route in scripts/dev-server.mjs locally. That
+// indirection is the only way a static page can read the host's environment
+// variables; on Vercel, project env vars are not visible to HTML.
+//
+// If you host somewhere with no serverless function at all (a plain static
+// bucket), set the two literals below and leave the env read as the fallback.
 // ============================================================================
 
 const env = globalThis.__ENV__ || {};
 
-export const SUPABASE_URL = env.SUPABASE_URL || '';
-export const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || '';
+const FALLBACK_URL = '';
+const FALLBACK_ANON_KEY = '';
+
+export const SUPABASE_URL = env.SUPABASE_URL || FALLBACK_URL;
+export const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || FALLBACK_ANON_KEY;
 
 export const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 

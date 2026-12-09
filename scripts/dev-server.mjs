@@ -57,19 +57,29 @@ async function readEnv() {
 
 const env = await readEnv();
 
-const ENV_TAG = `<script>window.__ENV__ = ${JSON.stringify({
+// Same shape as api/config.js, so dev and production have one code path: the
+// page always fetches its config from /api/config.js.
+const CONFIG_BODY = `window.__ENV__=${JSON.stringify({
   SUPABASE_URL: env.SUPABASE_URL || '',
   // The publishable/anon key is safe in the browser. It is not a secret: RLS is
   // what decides what a request may read or write. The service_role key is
   // deliberately not forwarded here, even if it is present in .env.
   SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY || '',
-}).replace(/</g, '\\u003c')};</script>`;
+}).replace(/</g, '\\u003c')};`;
 
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     let pathname = decodeURIComponent(url.pathname);
     if (pathname === '/') pathname = '/index.html';
+
+    // Mirror Vercel's serverless route locally.
+    if (pathname === '/api/config.js') {
+      res
+        .writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
+        .end(CONFIG_BODY);
+      return;
+    }
 
     // Reject anything that escapes ROOT.
     const target = normalize(join(ROOT, pathname));
@@ -84,17 +94,8 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    let body = await readFile(target);
+    const body = await readFile(target);
     const type = TYPES[extname(target)] || 'application/octet-stream';
-
-    if (pathname === '/index.html') {
-      body = Buffer.from(
-        body.toString('utf8').replace(
-          '<script type="module" src="./js/app.js"></script>',
-          `${ENV_TAG}\n<script type="module" src="./js/app.js"></script>`
-        )
-      );
-    }
 
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
   } catch (err) {

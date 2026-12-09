@@ -102,6 +102,16 @@
 
 <div class="tt" id="tt"></div>
 
+<!--
+  Supplies window.__ENV__ (Supabase URL + anon key).
+
+  Served by /api/config.js, which exists because a static page cannot read the
+  host's environment variables. On Vercel it is a serverless function reading
+  Vercel's project env vars; locally scripts/dev-server.mjs serves the same
+  route from .env. It is a classic (non-module) script on purpose: it must run
+  before js/app.js, and module scripts are deferred.
+-->
+<script src="/api/config.js"></script>
 <script type="module" src="./js/app.js"></script>
 </body>
 </html>
