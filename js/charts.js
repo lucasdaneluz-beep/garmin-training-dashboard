@@ -1,7 +1,7 @@
 // ============================================================================
 // charts.js - the hand-rolled SVG chart engine from the original page. No chart
 // library, no dependencies. Line, bar and stacked-bar charts, tooltips on hover,
-// and a table fallback per chart for the table view.
+
 //
 // createChart(spec) returns a DOM node. The spec shape is unchanged from the
 // original page; see buildCharts() in charts-data.js for the eight specs.
@@ -309,23 +309,6 @@ export function createChart(spec) {
 
   const noteTxt = [spec.sub, spec.statsNote].filter(Boolean).join(' ');
   if (noteTxt) card.append(el('div', 'cnote', noteTxt));
-
-  // table view (accessibility + the light-mode contrast relief rule)
-  const tw = el('div', 'tablewrap');
-  tw.innerHTML =
-    `<table><thead><tr><th>${spec.xHead || 'Date'}</th>${spec.series
-      .map((s) => `<th>${s.name}</th>`)
-      .join('')}</tr></thead><tbody>` +
-    spec.series[0].pts
-      .map(
-        (p, i) =>
-          `<tr><td>${p.full || p.x}</td>${spec.series
-            .map((s) => `<td>${s.pts[i].y === null ? '–' : spec.fmt(s.pts[i].y)}</td>`)
-            .join('')}</tr>`
-      )
-      .join('') +
-    `</tbody></table>`;
-  card.append(tw);
 
   return card;
 }
