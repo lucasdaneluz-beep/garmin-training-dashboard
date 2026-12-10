@@ -5,10 +5,10 @@
 // ============================================================================
 
 import { createChart } from './charts.js';
-import { fmtD, r1, r2, mean, vals, inW, shift } from './format.js';
+import { fmtD, r1, r2, int, mean, vals, inW, shift, el } from './format.js';
 
 export function buildCharts(ctx) {
-  const { D, M, S7, S28, END, blocks, vol7, volWeekAvg, acwr, latest } = ctx;
+  const { D, M, S7, S28, END, blocks, vol7, volWeekAvg, acwr, latest, fullStats } = ctx;
 
   const dayLbl = (s) => fmtD(s).replace(' ', ' ');
   const shortLbl = (s) => s.slice(8) + '/' + s.slice(5, 7);
@@ -230,6 +230,44 @@ export function buildCharts(ctx) {
       xHead: 'Week starting',
     })
   );
+
+  // Daily steps and calories: the stats rows were only ever shown as tiles. They
+  // get a chart each so their tabs have something to look at. Part-days are
+  // left out, as the tiles do.
+  const dailyChart = (title, sub, field, unit, noun) => {
+    const rows = fullStats.filter((r) => inW(r.date, S28, END) && r[field] != null);
+    if (!rows.length) {
+      const card = el('div', 'card');
+      card.dataset.k = title;
+      card.append(el('h3', null, title), el('p', 'sub', 'No complete days in this window.'));
+      return card;
+    }
+    const a7 = mean(vals(fullStats, field, S7, END));
+    const a28 = mean(vals(fullStats, field, S28, END));
+    const last = rows[rows.length - 1];
+    return createChart({
+      title,
+      sub,
+      stats: [
+        { k: 'Latest full day', v: int(last[field]) + unit },
+        { k: '7-day avg', v: a7 === null ? '–' : int(a7) + unit },
+        { k: '28-day avg', v: a28 === null ? '–' : int(a28) + unit },
+      ],
+      statsNote: 'Complete days only' + (M.partial_days.length ? '. ' + M.partial_days.map(fmtD).join(', ') + ' is a part-day and is left out.' : '.'),
+      type: 'bar',
+      fmt: (x) => int(x),
+      ytick: (v) => (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : Math.round(v) + ''),
+      xEvery: 3,
+      refs: [
+        ...(a7 === null ? [] : [{ y: a7, label: '7-day', v: '--series-2' }]),
+        ...(a28 === null ? [] : [{ y: a28, label: '28-day', v: '--ink-2' }]),
+      ],
+      series: [{ name: noun, v: '--series-1', pts: rows.map((r) => ({ x: shortLbl(r.date), full: dayLbl(r.date), y: r[field] })) }],
+      xHead: 'Day',
+    });
+  };
+  cards.push(dailyChart('Daily steps', 'One bar per complete day.', 'steps', '', 'Steps'));
+  cards.push(dailyChart('Daily calories burned', 'Total daily burn, resting included. One bar per complete day.', 'tot', ' kcal', 'Calories'));
 
   return cards;
 }
