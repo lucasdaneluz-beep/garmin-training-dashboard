@@ -42,8 +42,8 @@ npm run import -- --email you@example.com --file data/seed.json
 
 ## The sign-in screen is asking for an email and password
 
-Those are **not** a Vercel setting, and there is nothing to "turn on". They are a
-user in **Supabase Auth**:
+It lives at `/login.html`. Those are **not** a Vercel setting, and there is
+nothing to "turn on". They are a user in **Supabase Auth**:
 
 1. Supabase dashboard → **Authentication** → **Users** → **Add user** →
    *Create new user*.
@@ -105,16 +105,18 @@ sleep data as plain JSON, and a public deployment would serve it to anyone.
 
 ```
 garmin-training-dashboard/
-├── index.html                  page shell: gates, mount points, import map
+├── index.html                  the dashboard page (no sign-in UI)
+├── login.html                  the sign-in page; hands off to index.html
 ├── api/
 │   └── config.js               Vercel function: env vars -> window.__ENV__
 ├── css/
 │   ├── tokens.css              reset + design tokens (light/dark)
 │   └── app.css                 components, extracted verbatim from the original
 ├── js/
-│   ├── app.js                  boot, auth gate, load, render, chrome
+│   ├── app.js                  dashboard boot, load, render, chrome
+│   ├── login.js                sign-in page: adopt the return, then redirect
 │   ├── api.js                  the only module that talks to the database
-│   ├── auth.js                 sign in / out / session
+│   ├── auth.js                 sign in / out / session / OAuth return
 │   ├── supabase.js             one client, anon key only
 │   ├── config.js               where the URL and anon key come from
 │   ├── data-shape.js           rows -> the GARMIN_DATA shape the views expect
@@ -144,6 +146,20 @@ garmin-training-dashboard/
     ├── shape.test.mjs          row -> GARMIN_DATA round-trip
     └── preview.html            renders seed.json with no backend, for UI work
 ```
+
+### Two pages, one session
+
+`login.html` and `index.html` are separate documents, so a sign-in card is never
+sitting above your data.
+
+- `/login.html` gets a session, then calls `location.replace('./')`. It also
+  adopts the return from Google, because that is the page Google is sent back to.
+- `/` checks for a session and calls `location.replace('./login.html')` if there
+  is none, so there is no route that renders an empty dashboard.
+- Signing out replaces the page with `/login.html`.
+
+Both use the same `js/auth.js` and the same client, so there is no second copy of
+the auth logic.
 
 The HTML, styles, scripts and schema are all separate files. `tests/preview.html`
 renders the dashboard from `data/seed.json` with no database, which is the fast

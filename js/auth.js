@@ -25,19 +25,23 @@ export async function signOut() {
 }
 
 /**
- * Redirects the browser to Google, then back to the app.
+ * Builds the URL that starts the Google flow.
  *
- * The redirect target has to be in the project's Auth > URL Configuration
- * allow list, otherwise Supabase refuses and sends the user to the Site URL
- * instead. window.location.origin is used rather than a hard-coded domain so
- * localhost and the deployment both work without a build step.
+ * The return target is the sign-in page, not the dashboard: login.js adopts the
+ * session there and then replaces itself with the dashboard, so a failed
+ * exchange can be reported on a page that is set up to report it.
+ *
+ * It has to be in the project's Auth > URL Configuration allow list, otherwise
+ * Supabase sends the user to the Site URL instead. window.location.origin is
+ * used rather than a hard-coded domain so localhost and the deployment both
+ * work without a build step.
  */
 export async function googleAuthUrl() {
   const { data, error } = await requireClient().auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin,
-      // Navigation is done by app.js so it can show a fallback link if the
+      redirectTo: window.location.origin + '/login.html',
+      // Navigation is done by the caller so it can show a fallback link if the
       // redirect never happens.
       skipBrowserRedirect: true,
       // Forces the account chooser. Without it Google reuses whatever session

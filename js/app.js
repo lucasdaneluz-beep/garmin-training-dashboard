@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull } from './api.js';
-import { getSession, signIn, signOut, googleAuthUrl, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
+import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -27,11 +27,20 @@ let DATA = null;
 // ---------------------------------------------------------------------------
 // screens
 // ---------------------------------------------------------------------------
+// One screen at a time, and each one starts at the top. Signing in swaps the
+// gate for the dashboard rather than stacking them, so the first thing you see
+// is the dashboard's own header.
+let currentScreen = null;
+
 function show(screen) {
-  $('#authGate').hidden = screen !== 'auth';
   $('#configGate').hidden = screen !== 'config';
   $('#emptyGate').hidden = screen !== 'empty';
   $('#dashboard').hidden = screen !== 'dashboard';
+
+  if (screen !== currentScreen) {
+    currentScreen = screen;
+    window.scrollTo(0, 0);
+  }
 }
 
 function showProblem(title, detail) {
@@ -198,67 +207,15 @@ function wireChrome() {
   $('#signOutBtn').addEventListener('click', async () => {
     await signOut();
     DATA = null;
-    show('auth');
-  });
-
-  $('#signInForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = $('#authMsg');
-    msg.className = 'gate-msg';
-    msg.textContent = 'Signing in…';
-    $('#signInBtn').disabled = true;
-
-    try {
-      await signIn($('#email').value.trim(), $('#password').value);
-      msg.textContent = '';
-      $('#password').value = '';
-      await loadOnce();
-    } catch (err) {
-      msg.className = 'gate-msg err';
-      msg.textContent = err.message || 'Sign-in failed.';
-    } finally {
-      $('#signInBtn').disabled = false;
-    }
-  });
-
-  $('#googleBtn').addEventListener('click', async () => {
-    const msg = $('#authMsg');
-    msg.className = 'gate-msg';
-    msg.textContent = 'Taking you to Google…';
-    $('#googleBtn').disabled = true;
-
-    let url;
-    try {
-      url = await googleAuthUrl();
-    } catch (err) {
-      msg.className = 'gate-msg err';
-      msg.textContent = err.message || 'Google sign-in could not start.';
-      $('#googleBtn').disabled = false;
-      return;
-    }
-
-    // If the redirect is blocked by an extension or a stale Google session the
-    // page simply sits there. Give a link instead of leaving a spinner.
-    const watchdog = setTimeout(() => {
-      msg.className = 'gate-msg err';
-      msg.textContent = 'Google did not open. ';
-      const a = document.createElement('a');
-      a.href = url;
-      a.textContent = 'Open the sign-in page directly';
-      a.style.color = 'var(--series-1)';
-      msg.append(a);
-      msg.append(document.createTextNode('. If that stalls too, clear cookies for accounts.google.com.'));
-      $('#googleBtn').disabled = false;
-    }, 6000);
-
-    window.addEventListener('pagehide', () => clearTimeout(watchdog), { once: true });
-    window.location.assign(url);
+    window.location.replace('./login.html');
   });
 }
 
 // ---------------------------------------------------------------------------
 // boot
 // ---------------------------------------------------------------------------
+const LOGIN_PAGE = './login.html';
+
 async function boot() {
   bindTooltip($('#tt'));
   wireChrome();
@@ -272,42 +229,18 @@ async function boot() {
   onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
       DATA = null;
-      show('auth');
-      return;
-    }
-    // Fires on the Google redirect return, and on the password form (where
-    // loadOnce() is already running, so this is a no-op).
-    if (event === 'SIGNED_IN' && !DATA) {
-      tidyUrl();
-      loadOnce();
+      window.location.replace(LOGIN_PAGE);
     }
   });
 
   try {
-    // The return from Google carries the session. adoptSessionFromUrl() either
-    // stores it or throws something worth showing.
-    let session = null;
-    try {
-      session = await adoptSessionFromUrl();
-    } catch (err) {
-      show('auth');
-      const msg = $('#authMsg');
-      msg.className = 'gate-msg err';
-      msg.textContent = 'Google sign-in failed: ' + (err.message || err);
-      tidyUrl();
-      return;
-    }
-
-    if (!session) session = await getSession();
+    // A session normally arrives already stored, because login.html adopts it
+    // and sends you here. With no session there is nothing to show, so hand over
+    // to the sign-in page rather than rendering an empty dashboard.
+    const session = (window.__RETURN_URL__ ? await adoptSessionFromUrl() : null) || (await getSession());
 
     if (!session) {
-      show('auth');
-      if (window.__RETURN_URL__) {
-        const msg = $('#authMsg');
-        msg.className = 'gate-msg err';
-        msg.textContent = 'Google sent you back, but the sign-in did not complete. Try again.';
-        tidyUrl();
-      }
+      window.location.replace(LOGIN_PAGE);
       return;
     }
 
