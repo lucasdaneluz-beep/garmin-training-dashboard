@@ -92,6 +92,7 @@ function setTab(id, { fromHash = false } = {}) {
 
   document.querySelectorAll('.view').forEach((v) => (v.hidden = v.dataset.view !== id));
   markActiveTab($('#tabbar'), id);
+  document.body.dataset.tab = id;
   if (!fromHash) history.pushState(null, '', id === 'home' ? window.location.pathname + window.location.search : '#' + id);
   window.scrollTo(0, scrollByTab[id] || 0);
 }
@@ -220,12 +221,16 @@ function wireChrome() {
       const r = await refreshFromGarmin();
       await load();
       const c = r.counts || {};
-      out.textContent = `Updated: ${c.activities} activities, ${c.sleep} nights of sleep, ${c.hrv} HRV readings.`;
-      out.style.color = 'var(--good)';
+      const missing = Array.isArray(r.warnings) ? r.warnings : [];
+      out.textContent =
+        `Updated: ${c.activities} activities, ${c.sleep} nights of sleep, ${c.body_battery} Body Battery days, ${c.stats} days of steps and calories.` +
+        (missing.length ? ` Could not fetch: ${missing.join(', ')}.` : '');
+      out.style.color = missing.length ? 'var(--warning)' : 'var(--good)';
     } catch (err) {
       const hint = {
         mcp_auth: ' Check GARMIN_MCP_TOKEN on the function.',
         mcp_unreachable: ' Is the Garmin MCP server running?',
+        rate_limited: ' The Garmin gateway limits how often it can be called.',
         empty: ' Re-run garmin-mcp-auth to renew the Garmin tokens.',
         not_configured: ' Set the function secrets (see README).',
       }[err.code] || '';
