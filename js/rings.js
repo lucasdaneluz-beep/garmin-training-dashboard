@@ -1,5 +1,5 @@
 import { el, int } from './format.js';
-import { showTT } from './charts.js';
+import { showSheet } from './sheet.js';
 
 // Daily goals the rings are measured against. Garmin's own step goal is not part
 // of the refresh data, so these are fixed here. Calories has no goal in the data,
@@ -50,9 +50,7 @@ export function ring({ icon, color, value, goal, unit = '', label, noun, goalTex
   const html = `<b>${noun}</b><br>${v === null ? 'No data' : `${f(v)}${unit ? ' ' + unit : ''}${g ? ` of ${fg(g)} (${Math.round((v / g) * 100)}%)${goalNote ? ', ' + goalNote : ''}` : ''}`}${tip ? '<br>' + tip : ''}`;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    // A keyboard "click" has no pointer position; anchor to the ring instead.
-    const r = btn.getBoundingClientRect();
-    showTT(html, e.clientX || e.clientY ? e : { clientX: r.x + r.width / 2, clientY: r.y });
+    showSheet(html);
   });
   return btn;
 }
