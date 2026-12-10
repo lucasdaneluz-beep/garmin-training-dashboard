@@ -43,6 +43,7 @@ function chip(k, label) {
 
 function tile(o) {
   const t = el('div', 'tile');
+  t.dataset.k = o.label;
   let delta = '';
   if (!o.na && !o.nobase && !o.baseText && o.v7 != null && o.v28 != null && o.v28 !== 0) {
     const d = ((o.v7 - o.v28) / Math.abs(o.v28)) * 100;
