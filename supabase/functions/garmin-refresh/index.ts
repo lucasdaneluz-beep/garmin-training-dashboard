@@ -220,6 +220,36 @@ Deno.serve(async (req) => {
         const sv = num(d.avg_sleep_breaths_per_min);
         return typeof d.date !== 'string' || sv === null ? [] : [{ date: d.date, s: sv }];
       }));
+    // One call that returns several weeks ending at end_date (not a date range), so it gets its own small helper.
+    // The tools may return a week or two beyond the request and an unfilled week (no moderate/vigorous fields).
+    const weeks = Math.ceil(days / 7) + 2;
+    async function weekly<T>(name: string, tool: string, pick: (r: unknown) => T[]): Promise<T[]> {
+      try {
+        return pick(await mcp.tool(tool, { end_date: dates[dates.length - 1], weeks }));
+      } catch (e) {
+        if (e instanceof GarminError && (e.code === 'mcp_auth' || e.code === 'rate_limited')) throw e;
+        warnings.push(name);
+        return [];
+      }
+    }
+
+    // get_weekly_intensity_minutes: weekly_data[] of {week_start, moderate_minutes, vigorous_minutes, total_minutes, weekly_goal}.
+    // total_minutes already counts each vigorous minute twice, as Garmin does.
+    const intensityWeeks = await weekly('Intensity minutes', 'get_weekly_intensity_minutes', (r) =>
+      (((r as { weekly_data?: unknown[] })?.weekly_data ?? []) as Record<string, unknown>[]).flatMap((w) => {
+        const total = int(w.total_minutes), mod = int(w.moderate_minutes), vig = int(w.vigorous_minutes);
+        // An unfilled week (before the account existed) has total 0 and no moderate/vigorous fields: skip it.
+        if (typeof w.week_start !== 'string' || total === null || (total === 0 && mod === null && vig === null)) return [];
+        return [{ week_start: w.week_start, mod, vig, total }];
+      }));
+
+    // get_weekly_stress: weekly_data[] of {week_start, stress_value}.
+    const stressWeeks = await weekly('Weekly stress', 'get_weekly_stress', (r) =>
+      (((r as { weekly_data?: unknown[] })?.weekly_data ?? []) as Record<string, unknown>[]).flatMap((w) => {
+        const v = int(w.stress_value);
+        return typeof w.week_start !== 'string' || v === null ? [] : [{ week_start: w.week_start, v }];
+      }));
+
     const respDays = new Set(resp.map((r) => r.date));
     const missingResp = dates.filter((d) => !respDays.has(d));
     const partialDays = stats.filter((r) => r.p).map((r) => r.date);
@@ -237,16 +267,16 @@ Deno.serve(async (req) => {
         race_predictions: prev ? { '5K': prev.race_prediction_5k, '10K': prev.race_prediction_10k, half_marathon: prev.race_prediction_half_marathon, marathon: prev.race_prediction_marathon } : undefined,
         hrv_status_latest: hrvStatus[[...hrvDays].sort().pop() ?? ''] ?? prev?.hrv_status_latest ?? null,
         first_activity_on_record: prev?.first_activity_on_record ?? null,
-        unavailable: ['Weekly intensity & stress', 'Training Readiness', 'Training Status'],
+        unavailable: ['Training Readiness', 'Training Status'],
         missing_days: { sleep: missingSleep, hrv_nightly: missingHrv, respiration: missingResp },
         partial_days: partialDays,
       },
-      activities, sleep, hrv, resp, bb, stats,
+      activities, sleep, hrv, resp, bb, stats, intensity_weeks: intensityWeeks, stress_weeks: stressWeeks,
     };
 
     const { data: pullId, error } = await db.rpc('import_garmin_pull', { payload });
     if (error) return json({ error: 'import_failed', message: error.message }, 400);
-    return json({ ok: true, pull_id: pullId, token_expires_at: tokenExpiresAt, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length, body_battery: bb.length, stats: stats.length, respiration: resp.length }, warnings });
+    return json({ ok: true, pull_id: pullId, token_expires_at: tokenExpiresAt, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length, body_battery: bb.length, stats: stats.length, respiration: resp.length, intensity_weeks: intensityWeeks.length, stress_weeks: stressWeeks.length }, warnings });
   } catch (e) {
     const err = e instanceof GarminError ? e : new GarminError('internal', e instanceof Error ? e.message : 'Unknown error');
     return json({ error: err.code, message: err.message }, err.code === 'mcp_auth' ? 502 : 500);
