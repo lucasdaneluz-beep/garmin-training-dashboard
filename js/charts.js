@@ -24,7 +24,7 @@ export function bindTooltip(node) {
   document.addEventListener('click', hideTT);
 }
 
-function showTT(html, ev) {
+export function showTT(html, ev) {
   if (!TT) return;
   TT.innerHTML = html;
   TT.style.opacity = 1;
