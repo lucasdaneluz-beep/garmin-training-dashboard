@@ -14,14 +14,12 @@ import { buildVerdict } from './verdict.js';
 import { buildSleepView } from './sleep.js';
 import { TABS, tabOfChart, tabOfTile, isTab, buildTabBar, markActiveTab } from './tabs.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
-import { loadDashboard, importPull, refreshFromGarmin, garminTokenExpiry } from './api.js';
+import { loadDashboard, refreshFromGarmin, garminTokenExpiry } from './api.js';
 import { buildRingBox } from './today.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
 const $ = (s) => document.querySelector(s);
-
-const PROMPT = 'Re-pull my Garmin data for the last 28 days and give me an updated GARMIN_DATA block for my training dashboard.';
 
 // The one piece of state that is not derived: which pull we are showing.
 let DATA = null;
@@ -114,7 +112,7 @@ async function load() {
     if (!data) {
       showProblem(
         'No data yet',
-        'There is no imported Garmin pull on this account. Sign in and use Refresh data on the dashboard to paste a GARMIN_DATA block.'
+        'There is no imported Garmin pull on this account. Sign in and use the Refresh data button on the dashboard to pull your Garmin data.'
       );
       return;
     }
@@ -169,52 +167,10 @@ function tidyUrl() {
   window.history.replaceState({}, document.title, window.location.pathname);
 }
 
-// Validation is the original page's own, unchanged: a payload it would have
-// refused to render is refused here before it ever reaches the database.
-function validatePayload(p) {
-  if (!p || !p.meta || !Array.isArray(p.activities) || !Array.isArray(p.sleep) || !Array.isArray(p.hrv))
-    return 'That JSON is missing meta, activities, sleep or hrv.';
-
-  for (const k of ['window_start', 'window_end', 'weekly_target_km', 'pulled'])
-    if (p.meta[k] === undefined) return 'meta.' + k + ' is missing, so the page cannot work out its windows.';
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.meta.window_end) || !/^\d{4}-\d{2}-\d{2}$/.test(p.meta.window_start))
-    return 'meta.window_start and meta.window_end both need to look like 2026-12-09.';
-
-  return null;
-}
-
-async function applyPasted(text) {
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch (err) {
-    return 'That is not valid JSON. ' + err.message;
-  }
-
-  const problem = validatePayload(parsed);
-  if (problem) return problem;
-
-  try {
-    await importPull(parsed);
-  } catch (err) {
-    return 'The database rejected that import. ' + err.message;
-  }
-
-  await load();
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // chrome
 // ---------------------------------------------------------------------------
 function wireChrome() {
-  $('#pasteBtn').addEventListener('click', () => {
-    const p = $('#refreshPanel');
-    p.classList.toggle('open');
-    $('#pasteBtn').textContent = p.classList.contains('open') ? 'Close' : 'Paste data';
-  });
-
   $('#refreshBtn').addEventListener('click', async () => {
     const btn = $('#refreshBtn');
     const out = $('#refreshStatus');
@@ -251,36 +207,6 @@ function wireChrome() {
     }
   });
 
-  $('#applyBtn').addEventListener('click', async () => {
-    const out = $('#refreshMsg');
-    out.textContent = 'Saving…';
-    out.style.color = 'var(--ink-2)';
-
-    const msg = await applyPasted($('#pasteBox').value.trim());
-    out.textContent = msg || 'Done. That pull is saved to your account and everything on the page has been rebuilt from it.';
-    out.style.color = msg ? 'var(--critical)' : 'var(--good)';
-
-    if (!msg) {
-      $('#refreshPanel').classList.remove('open');
-      $('#pasteBtn').textContent = 'Paste data';
-      $('#pasteBox').value = '';
-    }
-  });
-
-  $('#copyBtn').addEventListener('click', () => {
-    const out = $('#refreshMsg');
-    navigator.clipboard.writeText(PROMPT).then(
-      () => {
-        out.textContent = 'Prompt copied. Paste it into your chat with Claude.';
-        out.style.color = 'var(--good)';
-      },
-      () => {
-        out.textContent = 'Copying was blocked. The prompt is in the box above, copy it by hand.';
-        out.style.color = 'var(--warning)';
-      }
-    );
-  });
-
   // Icon shows the theme you would switch to; the label says the same for screen readers.
   const isDark = () =>
     document.documentElement.getAttribute('data-theme') === 'dark' ||
@@ -295,7 +221,6 @@ function wireChrome() {
     syncTheme();
   });
   syncTheme();
-  $('#promptText').textContent = PROMPT;
 
   $('#signOutBtn').addEventListener('click', async () => {
     await signOut();
