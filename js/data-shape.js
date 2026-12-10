@@ -21,6 +21,8 @@ export function toGarminData(pull, rows) {
     athlete: pull.athlete,
     device: pull.device,
     pulled: pull.pulled,
+    // When this pull was saved (garmin_pulls.created_at, already loaded). Used for "last updated".
+    ...(pull.created_at ? { pulled_at: pull.created_at } : {}),
     window_start: pull.window_start,
     window_end: pull.window_end,
     weekly_target_km: [numOr(pull.weekly_target_km_low, 0), numOr(pull.weekly_target_km_high, 0)],
