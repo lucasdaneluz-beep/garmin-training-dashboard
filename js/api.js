@@ -90,3 +90,20 @@ export async function countPulls() {
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
+
+/**
+ * Ask the garmin-refresh edge function to pull from Garmin and import it.
+ * The user's session JWT is attached by supabase-js. Resolves to
+ * { counts } or throws an Error whose message is safe to show.
+ */
+export async function refreshFromGarmin() {
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke('garmin-refresh', { body: { days: 28 } });
+  if (error) {
+    let detail = null;
+    try { detail = await error.context.json(); } catch { /* not JSON: network or relay failure */ }
+    if (detail && detail.message) throw Object.assign(new Error(detail.message), { code: detail.error });
+    throw Object.assign(new Error('Could not reach the refresh service. Check your connection and try again.'), { code: 'network' });
+  }
+  return data;
+}
