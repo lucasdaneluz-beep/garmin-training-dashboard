@@ -80,7 +80,16 @@ Deno.serve(async (req) => {
     });
 
     let days = 28;
-    try { const b = await req.json(); if (Number.isInteger(b?.days) && b.days >= 1 && b.days <= 56) days = b.days; } catch { /* no body */ }
+    let checkOnly = false;
+    try {
+      const b = await req.json();
+      if (Number.isInteger(b?.days) && b.days >= 1 && b.days <= 56) days = b.days;
+      checkOnly = b?.check === true;
+    } catch { /* no body */ }
+
+    // Cheap status call for the dashboard's expiry banner: no Garmin traffic.
+    const tokenExpiresAt = Deno.env.get('GARMIN_MCP_TOKEN_EXPIRES_AT') ?? null;
+    if (checkOnly) return json({ ok: true, token_expires_at: tokenExpiresAt });
 
     // Carry static profile fields forward from the current active pull.
     const { data: prev, error: prevErr } = await db.from('garmin_pulls').select('*').eq('is_active', true)
@@ -146,7 +155,7 @@ Deno.serve(async (req) => {
 
     const { data: pullId, error } = await db.rpc('import_garmin_pull', { payload });
     if (error) return json({ error: 'import_failed', message: error.message }, 400);
-    return json({ ok: true, pull_id: pullId, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length } });
+    return json({ ok: true, pull_id: pullId, token_expires_at: tokenExpiresAt, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length } });
   } catch (e) {
     const err = e instanceof GarminError ? e : new GarminError('internal', e instanceof Error ? e.message : 'Unknown error');
     return json({ error: err.code, message: err.message }, err.code === 'mcp_auth' ? 502 : 500);
