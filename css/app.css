@@ -82,3 +82,17 @@ body:not([data-tab="home"]) .topbar{justify-content:flex-end}
 .today-pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--warning);color:var(--warning)}
 .today-main{display:flex;align-items:baseline;gap:8px;margin-top:8px}.today-main strong{font-size:34px;line-height:1.1;color:var(--ink)}.today-main span{font-size:14px;color:var(--ink-2)}
 .today-note{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px;color:var(--ink-2)}
+
+/* ---- activity rings ---- */
+.rings-row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:10px 8px;margin-top:10px}
+.ring-btn{flex:1 1 140px;max-width:180px;min-width:44px;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;font:inherit;color:var(--ink);background:transparent;border:0;border-radius:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ring-btn:focus-visible{outline:2px solid var(--series-1);outline-offset:2px}
+.ring-btn svg{width:100%;max-width:150px;height:auto;display:block;overflow:visible}
+.ring-track,.ring-fill{fill:none;stroke-width:10;stroke-linecap:round}
+.ring-track{stroke:color-mix(in srgb,var(--ring-color) 20%,transparent)}
+.ring-fill{stroke:var(--ring-color)}
+.ring-icon{fill:none;stroke:var(--ring-color);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ring-num{font-size:20px;font-weight:700;fill:var(--ink)}
+.ring-unit{font-size:10.5px;fill:var(--ink-2)}
+.ring-label{font-size:13px;font-weight:600;color:var(--ink)}
+.ring-goal{font-size:12px;color:var(--ink-2)}
