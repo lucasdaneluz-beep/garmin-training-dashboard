@@ -1,4 +1,4 @@
-import { el, fmtD, int, mean, vals } from './format.js';
+import { el, fmtD, fmtStamp, int, mean, vals } from './format.js';
 import { GOALS, ring, num } from './rings.js';
 
 // Ring boxes for the Steps, Calories and Body Battery tabs.
@@ -38,16 +38,14 @@ export function buildRingBox(ctx, kind) {
   const full = fullStats.filter((r) => r.date <= END).slice(-1)[0];
 
   box.setAttribute('aria-label', `${name}: today so far and latest full day`);
-  box.innerHTML = `<div class="today-head"><span class="today-label">${today ? 'Today so far' : 'Latest full day'}</span>${today ? '<span class="today-pill">Partial day</span>' : ''}</div>`;
+  const stamp = today ? fmtStamp(ctx.M.pulled_at) : null;
+  box.innerHTML = `<div class="today-head"><span class="today-label">${today ? 'Today so far' : 'Latest full day'}</span>${stamp ? `<span class="today-stamp">last updated: ${stamp}</span>` : ''}</div>`;
   const rowEl = el('div', 'rings-row');
   if (today)
-    rowEl.append(ring({ icon, color, value: today[field], goal, unit, label: 'Today so far', noun: `${name} today`, goalText, goalNote, tip: 'Partial day, still counting' }));
+    rowEl.append(ring({ icon, color, value: today[field], goal, unit, label: 'Today so far', noun: `${name} today`, goalText, goalNote, tip: stamp ? `Last updated: ${stamp}` : '' }));
   rowEl.append(ring({ icon, color, value: full ? full[field] : null, goal, unit, label: 'Latest full day', noun: `${name}, latest full day`, goalText, goalNote, tip: full ? fmtD(full.date) : '' }));
   box.append(rowEl);
 
-  const notes = [];
-  if (today) notes.push(fmtD(today.date) + ' is a part-day, so it is left out of the charts and averages.');
-  if (!steps && today && num(today.act) !== null) notes.push(`${int(today.act)} kcal active so far today.`);
-  if (notes.length) box.append(el('div', 'today-note', notes.join(' ')));
+  if (!steps && today && num(today.act) !== null) box.append(el('div', 'today-note', `${int(today.act)} kcal active so far`));
   return box;
 }
