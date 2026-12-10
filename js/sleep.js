@@ -31,6 +31,30 @@ function stageMinutes(sleep) {
   return { awake, rem, light, deep, sleep: sleepMinutes, inBed: sleepMinutes + (awake ?? 0) };
 }
 
+const LEVEL = ['deep', 'light', 'rem', 'awake']; // Garmin activityLevel 0..3
+
+// The real timeline Garmin recorded for the night, when the refresh fetched it:
+// {start, end (UTC ISO), segs: [[offset_s, dur_s, level]]}. Returns null when it is missing or unusable.
+function realNight(sleep) {
+  const st = sleep && sleep.stages;
+  if (!st || !Array.isArray(st.segs) || !st.segs.length) return null;
+  const t0 = Date.parse(st.start), t1 = Date.parse(st.end);
+  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) return null;
+  const segments = [];
+  const m = { awake: 0, rem: 0, light: 0, deep: 0 };
+  for (const g of st.segs) {
+    const [off, dur, lv] = Array.isArray(g) ? g.map(Number) : [];
+    const stage = LEVEL[lv];
+    if (!stage || !Number.isFinite(off) || !(dur > 0)) continue;
+    segments.push({ stage, minutes: dur / 60, at: t0 + off * 1000 });
+    m[stage] += dur / 60;
+  }
+  if (!segments.length) return null;
+  const sleepMin = m.rem + m.light + m.deep;
+  return { segments, t0, t1, m: { ...m, sleep: sleepMin, inBed: sleepMin + m.awake } };
+}
+const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
 const missingStages = (m) => ORDER.filter((k) => m[k] === null);
 // Stages that get a band: present in the data and longer than zero.
 const drawnStages = (m) => ORDER.filter((k) => m[k] !== null && m[k] > 0);
@@ -67,9 +91,9 @@ function buildSegments(m) {
 // stages that are in the data get a row. There are no clock times in the record,
 // so the two axis labels are hours elapsed. Two layouts of the same drawing: a
 // wide one, and a compact one for phones so the labels stay readable.
-function timelineSvg(m, dateLabel, compact = false) {
+function timelineSvg(m, dateLabel, compact = false, real = null) {
   const rowsKeys = drawnStages(m);
-  const segments = buildSegments(m).filter((sg) => rowsKeys.includes(sg.stage));
+  const segments = (real ? real.segments : buildSegments(m)).filter((sg) => rowsKeys.includes(sg.stage));
   const total = segments.reduce((a, sg) => a + sg.minutes, 0);
   if (!rowsKeys.length || total <= 0) return '';
 
@@ -100,14 +124,14 @@ function timelineSvg(m, dateLabel, compact = false) {
   });
 
   const totalLabel = durationLabel(total);
-  const aria = `Estimated sleep stages for ${dateLabel}: ${rowsKeys.map((k) => `${STAGES[k].label} ${durationLabel(m[k])}`).join(', ')}.`;
+  const aria = `${real ? 'Sleep stages' : 'Estimated sleep stages'} for ${dateLabel}: ${rowsKeys.map((k) => `${STAGES[k].label} ${durationLabel(m[k])}`).join(', ')}.`;
   return `<svg class="sleep-timeline ${compact ? 'compact' : 'wide'}" viewBox="0 0 ${vbW} ${vbH}" ${compact ? 'aria-hidden="true"' : `role="img" aria-label="${aria}"`}>
     <title>Sleep stages for ${dateLabel}</title>
     <defs>${defs}</defs>
     ${links}${bars}
     <line class="sleep-axis" x1="${x0}" y1="${axisY}" x2="${x0 + width}" y2="${axisY}" />
-    <text class="sleep-axis-label" x="${x0}" y="${labelY}">0 hr</text>
-    <text class="sleep-axis-label" x="${x0 + width}" y="${labelY}" text-anchor="end">${totalLabel}</text>
+    <text class="sleep-axis-label" x="${x0}" y="${labelY}">${real ? clock(real.t0) : '0 hr'}</text>
+    <text class="sleep-axis-label" x="${x0 + width}" y="${labelY}" text-anchor="end">${real ? clock(real.t1) : totalLabel}</text>
   </svg>`;
 }
 
@@ -128,31 +152,36 @@ function stageRows(m) {
 export function buildSleepView(ctx) {
   const view = el('section', 'sleep-view');
   view.id = 'sleepView';
-  const sleep = ctx.latest.sleep;
+  const day = ctx.DAY || ctx.END;
+  const sleep = ctx.D.sleep.find((r) => r.date === day) || {};
+  const isLast = day === ctx.M.window_end;
 
   if (sleep.h == null) {
-    view.innerHTML = `<div class="sleep-empty"><span class="section-kicker">Sleep overview</span><h2>No sleep record for ${fmtD(ctx.END)}</h2><p>Choose another week or import a pull with sleep data to see the stage timeline.</p></div>`;
+    view.innerHTML = `<div class="sleep-empty"><span class="section-kicker">Sleep overview</span><h2>No sleep record for ${fmtD(day)}</h2><p>Pick another day with the arrows above.</p></div>`;
     return view;
   }
 
-  const minutes = stageMinutes(sleep);
-  const dateLabel = fmtD(ctx.END);
+  const real = realNight(sleep);
+  const minutes = real ? real.m : stageMinutes(sleep);
+  const dateLabel = fmtD(day);
   const score = sleep.score == null ? null : Math.round(sleep.score);
   const scoreStyle = score == null ? 0 : Math.min(100, Math.max(0, score));
   const scoreLabel = score == null ? '—' : int(score);
 
-  const wide = timelineSvg(minutes, dateLabel);
-  const chartHtml = wide ? wide + timelineSvg(minutes, dateLabel, true) : '<p class="sleep-omitted">There is not enough stage data in this record to draw the chart.</p>';
+  const wide = timelineSvg(minutes, dateLabel, false, real);
+  const chartHtml = wide ? wide + timelineSvg(minutes, dateLabel, true, real) : '<p class="sleep-omitted">There is not enough stage data in this record to draw the chart.</p>';
   const gone = missingStages(minutes);
   const chartNote =
     (gone.length
       ? `<p class="sleep-omitted">Not in the imported data, so left out: ${gone.map((k) => STAGES[k].label).join(', ')}.${minutes.light === null ? ' Light sleep is worked out from total sleep minus deep and REM, so it needs both.' : ''}</p>`
       : '') +
-    `<p class="sleep-disclaimer">The record holds stage totals, not the original transitions or clock times. The amounts are your Garmin figures; the order of the stages across the night is an estimate from typical sleep cycles, and the axis shows hours elapsed.</p>`;
+    (real
+      ? `<p class="sleep-disclaimer">Stages and times are as recorded by your Garmin, shown in this device's time zone.</p>`
+      : `<p class="sleep-disclaimer">This night has stage totals only (the refresh keeps the full timeline for the latest seven nights). The amounts are your Garmin figures; the order of the stages is an estimate from typical sleep cycles, and the axis shows hours elapsed.</p>`);
 
   view.innerHTML = `<div class="sleep-heading">
-      <div><span class="section-kicker">Sleep overview</span><h2>Last night, at a glance</h2><p class="section-sub">${dateLabel} · ${durationLabel(minutes.inBed)} in bed</p></div>
-      <span class="sleep-source">Estimated stage timeline</span>
+      <div><span class="section-kicker">Sleep overview</span><h2>${isLast ? 'Last night, at a glance' : 'Night to ' + dateLabel}</h2><p class="section-sub">${dateLabel} · ${durationLabel(minutes.inBed)} in bed</p></div>
+      <span class="sleep-source">${real ? 'Stage timeline from Garmin' : 'Estimated stage timeline'}</span>
     </div>
     <div class="sleep-summary-grid">
       <article class="sleep-stat sleep-stat-primary"><span class="sleep-stat-label">Total sleep</span><strong>${durationLabel(minutes.sleep)}</strong><span class="sleep-stat-note">Time actually asleep</span></article>
