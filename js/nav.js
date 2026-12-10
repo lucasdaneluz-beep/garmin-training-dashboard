@@ -23,9 +23,7 @@ export function buildWeekbar(meta, currentEnd, onSelect) {
 
 export function buildSubtitle(ctx) {
   const { M, END, RANGE28 } = ctx;
-  return `<b>${M.athlete}</b> &middot; ${M.device} &middot; 28 days to ${fmtD(END)} (<b>${RANGE28}</b>)
-    &middot; pulled ${fmtD(M.pulled)} &middot; target ${M.weekly_target_km[0]}-${M.weekly_target_km[1]} km/wk
-    &middot; no race booked yet &middot; injuries, ${M.injuries}`;
+  return `<b>${M.athlete}</b>${M.device ? ' &middot; ' + M.device : ''}<br>${RANGE28} &middot; pulled ${fmtD(M.pulled)}`;
 }
 
 export function buildFooter(meta) {
