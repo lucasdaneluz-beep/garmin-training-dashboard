@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Garmin training and recovery dashboard</title>
-<meta name="description" content="A personal running dashboard built from Garmin Connect data: eight trend charts, sixteen headline metrics, week selector, table view and dark mode.">
+<title>Training and recovery dashboard</title>
+<meta name="description" content="A personal training and recovery dashboard with sleep stages, recovery signals and training trends.">
 <link rel="stylesheet" href="./css/tokens.css">
 <link rel="stylesheet" href="./css/app.css">
 <!--
@@ -55,17 +55,24 @@
 <div class="wrap">
 <header>
  <div class="topbar">
-  <div>
-    <h1>Training and recovery dashboard</h1>
+  <div class="brand-lockup">
+    <span class="eyebrow">PERSONAL TRAINING · RECOVERY</span>
+    <h1>Training &amp; recovery</h1>
     <p class="sub" id="sub"></p>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <div class="top-actions">
     <button class="ghost primary" id="refreshBtn">Refresh data</button>
     <button class="ghost" id="tblBtn">Table view</button>
     <button class="ghost" id="thBtn">Dark</button>
     <button class="ghost" id="signOutBtn">Sign out</button>
   </div>
  </div>
+ <nav class="dashboard-nav" aria-label="Dashboard sections">
+  <a href="#verdict">Overview</a>
+  <a href="#sleepView">Sleep</a>
+  <a href="#trends">Trends</a>
+  <a href="#metrics">Metrics</a>
+ </nav>
 </header>
 <div class="weekbar" id="weekbar"></div>
 <div class="panel" id="refreshPanel">
@@ -79,10 +86,15 @@
   <div id="refreshMsg"></div>
 </div>
 <div class="verdict" id="verdict"></div>
-<h2>Trends</h2>
-<div class="charts" id="charts"></div>
-<h2>Headline metrics</h2>
-<div class="grid" id="tiles"></div>
+<div class="sleep-view" id="sleepView"></div>
+<section class="dashboard-section" id="trends">
+ <div class="section-heading"><div><span class="section-kicker">Patterns</span><h2>Trends</h2><p>See what is changing across the current training window.</p></div></div>
+ <div class="charts" id="charts"></div>
+</section>
+<section class="dashboard-section" id="metrics">
+ <div class="section-heading"><div><span class="section-kicker">Details</span><h2>Headline metrics</h2><p>Useful context behind your training and recovery picture.</p></div></div>
+ <div class="grid" id="tiles"></div>
+</section>
 <footer id="foot"></footer>
 </div>
 </main>

@@ -11,6 +11,7 @@ import { computeWindows } from './windows.js';
 import { buildCharts } from './charts-data.js';
 import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
+import { buildSleepView } from './sleep.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull } from './api.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
@@ -63,6 +64,7 @@ function render(endDate) {
   $('#sub').innerHTML = buildSubtitle(ctx);
   $('#foot').innerHTML = buildFooter(DATA.meta);
   $('#verdict').replaceWith(buildVerdict(ctx));
+  $('#sleepView').replaceWith(buildSleepView(ctx));
 
   const charts = $('#charts');
   charts.replaceChildren(...buildCharts(ctx));
