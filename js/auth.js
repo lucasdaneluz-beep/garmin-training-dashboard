@@ -32,12 +32,21 @@ export async function signOut() {
  * instead. window.location.origin is used rather than a hard-coded domain so
  * localhost and the deployment both work without a build step.
  */
-export async function signInWithGoogle() {
-  const { error } = await requireClient().auth.signInWithOAuth({
+export async function googleAuthUrl() {
+  const { data, error } = await requireClient().auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin },
+    options: {
+      redirectTo: window.location.origin,
+      // Navigation is done by app.js so it can show a fallback link if the
+      // redirect never happens.
+      skipBrowserRedirect: true,
+      // Forces the account chooser. Without it Google reuses whatever session
+      // the browser has, which can wedge on a previous half-finished attempt.
+      queryParams: { prompt: 'select_account' },
+    },
   });
   if (error) throw error;
+  return data.url;
 }
 
 export function onAuthStateChange(handler) {

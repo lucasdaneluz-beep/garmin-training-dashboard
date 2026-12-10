@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull } from './api.js';
-import { getSession, signIn, signOut, signInWithGoogle, onAuthStateChange } from './auth.js';
+import { getSession, signIn, signOut, googleAuthUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -22,6 +22,29 @@ const PROMPT = 'Re-pull my Garmin data for the last 28 days and give me an updat
 
 // The one piece of state that is not derived: which pull we are showing.
 let DATA = null;
+
+// OAuth failures come back from Supabase as ?error=...&error_description=...
+// (query string) and, from some providers, in the hash. supabase-js consumes
+// the hash when it is imported, so this is read once, as early as possible, and
+// shown on the gate. Without it a failed Google round-trip just lands back on
+// the sign-in form and looks like nothing happened.
+const AUTH_ERROR = (() => {
+  const read = (raw) => new URLSearchParams(raw.replace(/^[?#]/, ''));
+  const params = [read(window.location.search), read(window.location.hash)];
+  const get = (key) => {
+    for (const p of params) {
+      const v = p.get(key);
+      if (v) return v;
+    }
+    return '';
+  };
+  const error = get('error');
+  const description = get('error_description').replace(/\+/g, ' ');
+  const code = get('error_code');
+  if (!error && !description) return '';
+  return [description || error, code && `(${code})`].filter(Boolean).join(' ');
+})();
+
 
 // ---------------------------------------------------------------------------
 // screens
@@ -98,7 +121,7 @@ function loadOnce() {
 // After an OAuth return the tokens sit in the URL. They have been consumed by
 // then, so strip them rather than leave them in the address bar or in history.
 function tidyUrl() {
-  if (!/[?#].*(access_token|refresh_token|code=|error_description)/.test(window.location.href)) return;
+  if (!/[?#].*(access_token|refresh_token|code=|error)/.test(window.location.href)) return;
   window.history.replaceState({}, document.title, window.location.pathname);
 }
 
@@ -226,14 +249,32 @@ function wireChrome() {
     msg.textContent = 'Taking you to Google…';
     $('#googleBtn').disabled = true;
 
+    let url;
     try {
-      // This navigates away on success, so there is nothing after it to run.
-      await signInWithGoogle();
+      url = await googleAuthUrl();
     } catch (err) {
       msg.className = 'gate-msg err';
       msg.textContent = err.message || 'Google sign-in could not start.';
       $('#googleBtn').disabled = false;
+      return;
     }
+
+    // If the redirect is blocked by an extension or a stale Google session the
+    // page simply sits there. Give a link instead of leaving a spinner.
+    const watchdog = setTimeout(() => {
+      msg.className = 'gate-msg err';
+      msg.textContent = 'Google did not open. ';
+      const a = document.createElement('a');
+      a.href = url;
+      a.textContent = 'Open the sign-in page directly';
+      a.style.color = 'var(--series-1)';
+      msg.append(a);
+      msg.append(document.createTextNode('. If that stalls too, clear cookies for accounts.google.com.'));
+      $('#googleBtn').disabled = false;
+    }, 6000);
+
+    window.addEventListener('pagehide', () => clearTimeout(watchdog), { once: true });
+    window.location.assign(url);
   });
 }
 
@@ -268,6 +309,12 @@ async function boot() {
     const session = await getSession();
     if (!session) {
       show('auth');
+      if (AUTH_ERROR) {
+        const msg = $('#authMsg');
+        msg.className = 'gate-msg err';
+        msg.textContent = 'Google sign-in failed: ' + AUTH_ERROR;
+        tidyUrl();
+      }
       return;
     }
     tidyUrl();
