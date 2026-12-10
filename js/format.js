@@ -55,3 +55,12 @@ export const el = (t, c, h) => {
 
 // A figure computed from no data can stringify as null/undefined/NaN. Show a dash.
 export const dashEmpty = (html) => html.replace(/\b(null|undefined|NaN)\b/g, '–');
+
+// "10 Dec 13:32" in the viewer's local time, or null when the stamp is missing or unreadable.
+export function fmtStamp(ts) {
+  const d = ts ? new Date(ts) : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${date} ${time}`;
+}
