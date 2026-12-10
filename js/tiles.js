@@ -4,7 +4,8 @@
 // them. Copy and thresholds are unchanged.
 // ============================================================================
 
-import { el, r1, r2, mean, vals, inW, fmtD, int } from './format.js';
+import { isDailyTile } from './tabs.js';
+import { dashEmpty, el, r1, r2, mean, vals, inW, fmtD, int } from './format.js';
 import { gauge } from './gauge.js';
 
 const ICONS = {
@@ -42,6 +43,8 @@ function chip(k, label) {
 }
 
 function tile(o) {
+  // Daily tabs: no 7-day delta or 7-day marker, only the latest day against the 28-day range.
+  if (isDailyTile(o.label)) o = { ...o, nobase: true, v7: null, gauge: o.gauge && { ...o.gauge, v7: null } };
   const t = el('div', 'tile');
   t.dataset.k = o.label;
   let delta = '';
@@ -65,6 +68,7 @@ function tile(o) {
     (o.note ? `<div class="base">${o.note}</div>` : '') +
     (o.st ? chip(o.st, o.stLabel) : '');
 
+  t.innerHTML = dashEmpty(t.innerHTML);
   return t;
 }
 
@@ -169,8 +173,7 @@ export function buildTiles(ctx) {
       gauge: { series: hrvS, latest: latest.hrv.n, latestLabel: 'Last night', v7: hrv7, v28: hrv28, fmt: (v) => r1(v) + ' ms' },
       action: 'Protect sleep on hard days, since sleep stress moves this more than mileage does.',
       note:
-        `Watch shows a 7-day average of ${latest.hrv.w} ms` +
-        (END === M.window_end ? ` &middot; Garmin HRV Status is <b>${M.hrv_status_latest}</b>` : ''),
+        END === M.window_end ? `Garmin HRV Status is <b>${M.hrv_status_latest}</b>` : '',
       st: hrvDrop !== null && hrvDrop > 10 ? 'warn' : 'good',
       stLabel: hrvDrop !== null && hrvDrop > 10 ? 'One night >10 ms below baseline' : hrv7 > hrv28 ? 'Baseline rising' : 'Baseline steady',
     })
@@ -335,7 +338,7 @@ export function buildTiles(ctx) {
       dpos: true,
       gauge: { series: bbS, latest: latest.bb.c, latestLabel: 'Last night', v7: mean(vals(D.bb, 'c', S7, END)), v28: mean(bbS), fmt: (v) => int(v) },
       action: 'Charge comes from sleep, so an earlier night lifts this more than a rest day does.',
-      note: `Drained 7-day ${r1(mean(vals(D.bb, 'd', S7, END)))} &middot; 28-day ${r1(mean(vals(D.bb, 'd', S28, END)))}`,
+      note: `Drained ${latest.bb.d ?? '–'} that day &middot; 28-day average ${r1(mean(vals(D.bb, 'd', S28, END)))}`,
       st: 'good',
     })
   );
@@ -382,7 +385,7 @@ export function buildTiles(ctx) {
         fmt: (v) => int(v) + ' kcal',
       },
       action: 'Tracks training volume, so rebuild mileage rather than chasing the number.',
-      note: `Active portion, 7-day ${int(mean(vals(fullStats, 'act', S7, END)))} and 28-day ${int(mean(vals(fullStats, 'act', S28, END)))} kcal`,
+      note: `Active portion ${lastFull.act != null ? int(lastFull.act) : '–'} kcal on the latest full day, 28-day average ${int(mean(vals(fullStats, 'act', S28, END)))} kcal`,
       st: 'neu',
       stLabel: 'Tracks training',
     })
