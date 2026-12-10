@@ -107,3 +107,16 @@ export async function refreshFromGarmin() {
   }
   return data;
 }
+
+/**
+ * When the Garmin MCP token stops working. Resolves to an ISO string, or null
+ * when unknown. Never throws: a failed check must not get in the way of the page.
+ */
+export async function garminTokenExpiry() {
+  try {
+    const { data, error } = await requireClient().functions.invoke('garmin-refresh', { body: { check: true } });
+    return error ? null : (data && data.token_expires_at) || null;
+  } catch {
+    return null;
+  }
+}
