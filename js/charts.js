@@ -7,6 +7,7 @@
 // original page; see buildCharts() in charts-data.js for the eight specs.
 // ============================================================================
 
+import { isDailyChart } from './tabs.js';
 import { el } from './format.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -50,12 +51,30 @@ export function createChart(spec) {
   card.dataset.k = spec.title;
   card.append(el('h3', null, spec.title));
 
+  // Daily tabs show per-day data only: drop 7-day averages, 7-day reference lines
+  // and rolling weekly series. Home keeps them.
+  if (isDailyChart(spec.title)) {
+    const weekly = (t) => /\b7-day\b/i.test(String(t ?? ''));
+    spec = {
+      ...spec,
+      stats: spec.stats && spec.stats.filter((x) => !weekly(x.k)),
+      refs: spec.refs && spec.refs.filter((r) => !weekly(r.label)),
+      series: spec.series.filter((sr) => !weekly(sr.name)),
+      sub: weekly(spec.sub) ? undefined : spec.sub,
+      statsNote: weekly(spec.statsNote) ? undefined : spec.statsNote,
+    };
+    card.dataset.daily = '1';
+  }
+
   // Nothing to plot (for example a metric the last refresh did not fetch): say so
-  // rather than draw an axis made of NaN.
-  if (!spec.series.length || !spec.series[0].pts.length) {
+  // rather than draw an axis made of NaN. A series of only null/NaN counts as empty.
+  const plottable = spec.series.some((sr) => sr.pts.some((p) => Number.isFinite(p.y)));
+  if (!plottable) {
     card.append(el('p', 'sub', 'No data in this window.'));
     return card;
   }
+  // Reference lines computed from an empty window come through as null: drop them.
+  if (spec.refs) spec.refs = spec.refs.filter((r) => Number.isFinite(r.y));
 
   if (spec.series.length > 1) {
     const lg = el('div', 'legend');
@@ -282,7 +301,9 @@ export function createChart(spec) {
 
   if (spec.stats) {
     const sb = el('div', 'cfacts');
-    sb.innerHTML = spec.stats.map((x) => `<span>${x.k} <b>${x.v}</b></span>`).join('');
+    // A stat built from no data would print "null"; show a dash instead.
+    const clean = (v) => String(v).replace(/\b(null|undefined|NaN)\b/g, '–');
+    sb.innerHTML = spec.stats.map((x) => `<span>${x.k} <b>${clean(x.v)}</b></span>`).join('');
     card.append(sb);
   }
 
