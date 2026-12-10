@@ -82,6 +82,7 @@ export function toGarminData(pull, rows) {
         rhr: s.resting_hr,
         hrv: s.hrv_ms,
         stress: s.stress,
+        ...(s.stages ? { stages: s.stages } : {}),
       })),
 
     hrv: rows.hrv
@@ -108,6 +109,7 @@ export function toGarminData(pull, rows) {
         act: r.active_kcal,
         steps: r.steps,
         p: r.is_partial,
+        ...(r.step_goal ? { goal: r.step_goal } : {}),
       })),
 
     intensity_weeks: rows.intensity
