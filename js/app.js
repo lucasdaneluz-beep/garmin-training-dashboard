@@ -16,6 +16,7 @@ import { TABS, tabOfChart, tabOfTile, isTab, buildTabBar, markActiveTab } from '
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, refreshFromGarmin, garminTokenExpiry } from './api.js';
 import { buildRingBox } from './today.js';
+import { fmtD } from './format.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -23,6 +24,9 @@ const $ = (s) => document.querySelector(s);
 
 // The one piece of state that is not derived: which pull we are showing.
 let DATA = null;
+// Which day the daily tabs (Sleep, Body Battery, Steps, Calories) show, and which week Home shows.
+let DAY = null;
+let WEEK_END = null;
 
 
 // ---------------------------------------------------------------------------
@@ -37,6 +41,7 @@ function show(screen) {
   $('#configGate').hidden = screen !== 'config';
   $('#emptyGate').hidden = screen !== 'empty';
   $('#dashboard').hidden = screen !== 'dashboard';
+  $('#skeleton').hidden = true;
 
   if (screen !== currentScreen) {
     currentScreen = screen;
@@ -54,11 +59,14 @@ function showProblem(title, detail) {
 // render
 // ---------------------------------------------------------------------------
 function ctxFor(endDate) {
-  return { ...computeWindows(DATA, endDate), M: DATA.meta };
+  return { ...computeWindows(DATA, endDate), M: DATA.meta, DAY: DAY || DATA.meta.window_end };
 }
 
 function render(endDate) {
+  WEEK_END = endDate;
   const ctx = ctxFor(endDate);
+  renderDayBar(ctx.DAY);
+  updateBadge();
 
   $('#weekbar').replaceWith(buildWeekbar(DATA.meta, endDate, render));
   $('#sub').innerHTML = buildSubtitle(ctx);
@@ -74,6 +82,42 @@ function render(endDate) {
     $('#tiles-' + id).replaceChildren(...tiles.filter((n) => tabOfTile(n) === id));
   }
   for (const id of ['steps', 'calories', 'bb']) $('#today-' + id).replaceChildren(buildRingBox(ctx, id));
+}
+
+// ---------------------------------------------------------------------------
+// day picker
+// ---------------------------------------------------------------------------
+const CHEVRON = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const shiftDay = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+function renderDayBar(day) {
+  const M = DATA.meta;
+  const wd = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+  const prev = shiftDay(day, -1), next = shiftDay(day, 1);
+  const bar = $('#daybar');
+  bar.innerHTML =
+    `<button type="button" class="day-btn" data-step="-1" aria-label="Previous day"${prev < M.window_start ? ' disabled' : ''}>${CHEVRON('M15 5l-7 7 7 7')}</button>` +
+    `<div class="day-label" aria-live="polite">${day === M.window_end ? 'Today' : wd(day)}<small>${wd(day)} ${fmtD(day)}</small></div>` +
+    `<button type="button" class="day-btn" data-step="1" aria-label="Next day"${next > M.window_end ? ' disabled' : ''}>${CHEVRON('M9 5l7 7-7 7')}</button>`;
+  bar.querySelectorAll('.day-btn').forEach((b) =>
+    b.addEventListener('click', () => {
+      DAY = shiftDay(day, Number(b.dataset.step));
+      render(WEEK_END);
+    })
+  );
+}
+
+// A dot on the refresh icon when data is more than 6 hours old, or the Garmin token is close to expiry.
+let tokenDays = null;
+function updateBadge() {
+  const dot = $('#refreshDot');
+  const t = DATA && DATA.meta.pulled_at ? Date.parse(DATA.meta.pulled_at) : NaN;
+  const stale = Number.isFinite(t) && Date.now() - t > 6 * 3600000;
+  const expiring = tokenDays !== null && tokenDays <= WARN_DAYS;
+  dot.hidden = !(stale || expiring);
+  dot.classList.toggle('bad', tokenDays !== null && tokenDays <= 0);
+  const why = tokenDays !== null && tokenDays <= 0 ? 'Garmin connection expired' : expiring ? 'Garmin connection expiring soon' : stale ? 'Data is more than 6 hours old' : '';
+  $('#refreshBtn').title = why ? 'Refresh data: ' + why : 'Refresh data';
+  if (!$('#refreshBtn').disabled) $('#refreshBtn').setAttribute('aria-label', 'Refresh data from Garmin' + (why ? '. ' + why : ''));
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +161,7 @@ async function load() {
       return;
     }
     DATA = data;
+    DAY = null;
     show('dashboard');
     render(DATA.meta.window_end);
     checkTokenExpiry();
@@ -132,8 +177,10 @@ async function checkTokenExpiry() {
   const banner = $('#tokenBanner');
   const iso = await garminTokenExpiry();
   const ms = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(ms)) { banner.hidden = true; return; }
+  if (Number.isNaN(ms)) { tokenDays = null; updateBadge(); banner.hidden = true; return; }
   const days = Math.ceil((ms - Date.now()) / 86400000);
+  tokenDays = days;
+  updateBadge();
   if (days > WARN_DAYS) { banner.hidden = true; return; }
   banner.className = days <= 0 ? 'expired' : '';
   banner.replaceChildren(
@@ -203,7 +250,7 @@ function wireChrome() {
     } finally {
       btn.disabled = false;
       btn.classList.remove('spinning');
-      btn.setAttribute('aria-label', 'Refresh data from Garmin');
+      updateBadge();
     }
   });
 
