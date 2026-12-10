@@ -71,12 +71,6 @@
     <button class="ghost" id="signOutBtn">Sign out</button>
   </div>
  </div>
- <nav class="dashboard-nav" aria-label="Dashboard sections">
-  <a href="#verdict">Overview</a>
-  <a href="#sleepView">Sleep</a>
-  <a href="#trends">Trends</a>
-  <a href="#metrics">Metrics</a>
- </nav>
 </header>
 <div class="weekbar" id="weekbar"></div>
 <div id="tokenBanner" role="alert" hidden></div>
@@ -91,18 +85,34 @@
   </div>
   <div id="refreshMsg"></div>
 </div>
-<div class="verdict" id="verdict"></div>
-<div class="sleep-view" id="sleepView"></div>
-<section class="dashboard-section" id="trends">
- <div class="section-heading"><div><span class="section-kicker">Patterns</span><h2>Trends</h2><p>See what is changing across the current training window.</p></div></div>
- <div class="charts" id="charts"></div>
+<section class="view" id="view-home" data-view="home">
+ <div class="verdict" id="verdict"></div>
+ <div class="charts" id="charts-home"></div>
+ <div class="grid" id="tiles-home"></div>
 </section>
-<section class="dashboard-section" id="metrics">
- <div class="section-heading"><div><span class="section-kicker">Details</span><h2>Headline metrics</h2><p>Useful context behind your training and recovery picture.</p></div></div>
- <div class="grid" id="tiles"></div>
+<section class="view" id="view-sleep" data-view="sleep" hidden>
+ <div class="sleep-view" id="sleepView"></div>
+ <div class="charts" id="charts-sleep"></div>
+ <div class="grid" id="tiles-sleep"></div>
+</section>
+<section class="view" id="view-bb" data-view="bb" hidden>
+ <h2 class="view-title">Body Battery</h2>
+ <div class="charts" id="charts-bb"></div>
+ <div class="grid" id="tiles-bb"></div>
+</section>
+<section class="view" id="view-steps" data-view="steps" hidden>
+ <h2 class="view-title">Steps</h2>
+ <div class="charts" id="charts-steps"></div>
+ <div class="grid" id="tiles-steps"></div>
+</section>
+<section class="view" id="view-calories" data-view="calories" hidden>
+ <h2 class="view-title">Calories</h2>
+ <div class="charts" id="charts-calories"></div>
+ <div class="grid" id="tiles-calories"></div>
 </section>
 <footer id="foot"></footer>
 </div>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 </main>
 
 <!-- Shown when the signed-in user has no imported pull yet. -->
