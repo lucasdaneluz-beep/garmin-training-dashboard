@@ -2,7 +2,7 @@
 <html lang="en" data-palette="#257de0,#f47230,#00b894">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Training and recovery dashboard</title>
 <meta name="description" content="A personal training and recovery dashboard with sleep stages, recovery signals and training trends.">
 <link rel="stylesheet" href="./css/tokens.css">
@@ -80,7 +80,7 @@
 </header>
 <div class="weekbar" id="weekbar"></div>
 <div id="tokenBanner" role="alert" hidden></div>
-<div id="refreshStatus" role="status" aria-live="polite" style="padding:0 var(--pad,16px)"></div>
+<div id="refreshStatus" role="status" aria-live="polite"></div>
 <div class="panel" id="refreshPanel">
   <p>Manual fallback: if Refresh data can’t reach Garmin, drop in a fresh pull instead. Applying it writes the new pull to your account and makes it the one on screen.</p>
   <textarea id="pasteBox" placeholder="Paste a new GARMIN_DATA object here, starting with { and ending with }"></textarea>
