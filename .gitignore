@@ -8,3 +8,6 @@ node_modules/
 # Editor / OS noise
 .vscode/
 .idea/
+
+# Supabase CLI cache
+supabase/.temp/
