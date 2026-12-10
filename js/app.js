@@ -15,6 +15,7 @@ import { buildSleepView } from './sleep.js';
 import { TABS, tabOfChart, tabOfTile, isTab, buildTabBar, markActiveTab } from './tabs.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull, refreshFromGarmin, garminTokenExpiry } from './api.js';
+import { buildTodayBox } from './today.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -74,6 +75,10 @@ function render(endDate) {
     $('#charts-' + id).replaceChildren(...charts.filter((n) => tabOfChart(n) === id));
     $('#tiles-' + id).replaceChildren(...tiles.filter((n) => tabOfTile(n) === id));
   }
+  for (const [id, kind] of [['steps', 'steps'], ['calories', 'calories']]) {
+    const box = buildTodayBox(DATA, kind);
+    $('#today-' + id).replaceChildren(...(box ? [box] : []));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +91,10 @@ const scrollByTab = {};
 
 function setTab(id, { fromHash = false } = {}) {
   if (!isTab(id)) id = 'home';
-  if (id === currentTab) return;
+  if (id === currentTab) {
+    if (!fromHash) window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
   if (currentTab) scrollByTab[currentTab] = window.scrollY;
   currentTab = id;
 
@@ -94,7 +102,8 @@ function setTab(id, { fromHash = false } = {}) {
   markActiveTab($('#tabbar'), id);
   document.body.dataset.tab = id;
   if (!fromHash) history.pushState(null, '', id === 'home' ? window.location.pathname + window.location.search : '#' + id);
-  window.scrollTo(0, scrollByTab[id] || 0);
+  // A tap on the tab bar always opens the view at its top; back/forward restores where you were.
+  window.scrollTo({ top: fromHash ? scrollByTab[id] || 0 : 0, behavior: 'instant' });
 }
 
 window.addEventListener('popstate', () => setTab(window.location.hash.slice(1), { fromHash: true }));
@@ -214,16 +223,18 @@ function wireChrome() {
     const out = $('#refreshStatus');
     if (btn.disabled) return;
     btn.disabled = true;
-    btn.textContent = 'Fetching from Garmin…';
+    btn.classList.add('spinning');
+    btn.setAttribute('aria-label', 'Fetching from Garmin');
     out.textContent = 'Pulling the last 28 days from Garmin. This can take up to a minute.';
     out.style.color = 'var(--ink-2)';
     try {
       const r = await refreshFromGarmin();
       await load();
       const c = r.counts || {};
+      const n = (v) => (Number.isFinite(v) ? v : 0);
       const missing = Array.isArray(r.warnings) ? r.warnings : [];
       out.textContent =
-        `Updated: ${c.activities} activities, ${c.sleep} nights of sleep, ${c.body_battery} Body Battery days, ${c.stats} days of steps and calories.` +
+        `Updated: ${n(c.activities)} activities, ${n(c.sleep)} nights of sleep, ${n(c.body_battery)} Body Battery days, ${n(c.stats)} days of steps and calories, ${n(c.intensity_weeks)} weeks of intensity minutes.` +
         (missing.length ? ` Could not fetch: ${missing.join(', ')}.` : '');
       out.style.color = missing.length ? 'var(--warning)' : 'var(--good)';
     } catch (err) {
@@ -238,7 +249,8 @@ function wireChrome() {
       out.style.color = 'var(--critical)';
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Refresh data';
+      btn.classList.remove('spinning');
+      btn.setAttribute('aria-label', 'Refresh data from Garmin');
     }
   });
 
@@ -272,20 +284,20 @@ function wireChrome() {
     );
   });
 
-  $('#tblBtn').addEventListener('click', (e) => {
-    document.body.classList.toggle('tables');
-    e.target.textContent = document.body.classList.contains('tables') ? 'Chart view' : 'Table view';
+  // Icon shows the theme you would switch to; the label says the same for screen readers.
+  const isDark = () =>
+    document.documentElement.getAttribute('data-theme') === 'dark' ||
+    (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
+  const syncTheme = () => {
+    const dark = isDark();
+    $('#thBtn').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    $('#thBtn').dataset.mode = dark ? 'dark' : 'light';
+  };
+  $('#thBtn').addEventListener('click', () => {
+    document.documentElement.setAttribute('data-theme', isDark() ? 'light' : 'dark');
+    syncTheme();
   });
-
-  $('#thBtn').addEventListener('click', (e) => {
-    const dark =
-      document.documentElement.getAttribute('data-theme') === 'dark' ||
-      (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
-    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
-    e.target.textContent = dark ? 'Dark' : 'Light';
-  });
-
-  $('#thBtn').textContent = matchMedia('(prefers-color-scheme:dark)').matches ? 'Light' : 'Dark';
+  syncTheme();
   $('#promptText').textContent = PROMPT;
 
   $('#signOutBtn').addEventListener('click', async () => {
