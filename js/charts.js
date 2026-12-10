@@ -20,6 +20,7 @@ const mk = (n, a) => {
 let TT = null;
 export function bindTooltip(node) {
   TT = node;
+  document.addEventListener('click', hideTT);
 }
 
 function showTT(html, ev) {
@@ -262,6 +263,8 @@ export function createChart(spec) {
     const html = `<b>${p.full || p.x}</b>${rows}${tot}`;
     hit.addEventListener('mousemove', (e) => showTT(html, e));
     hit.addEventListener('mouseleave', hideTT);
+    // Touch screens have no hover: a tap shows the tooltip, a tap elsewhere hides it.
+    hit.addEventListener('click', (e) => { e.stopPropagation(); showTT(html, e); });
     svg.append(hit);
   });
 
