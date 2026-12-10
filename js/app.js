@@ -45,6 +45,11 @@ const AUTH_ERROR = (() => {
   return [description || error, code && `(${code})`].filter(Boolean).join(' ');
 })();
 
+// True when the URL looks like a return from an auth provider: implicit-flow
+// tokens in the hash, or a PKCE code in the query. If neither produced a
+// session, the exchange failed, and saying so beats a silent gate.
+const CAME_BACK_FROM_AUTH = /[?#].*(access_token|code=)/.test(window.location.href);
+
 
 // ---------------------------------------------------------------------------
 // screens
@@ -309,12 +314,15 @@ async function boot() {
     const session = await getSession();
     if (!session) {
       show('auth');
+      const msg = $('#authMsg');
       if (AUTH_ERROR) {
-        const msg = $('#authMsg');
         msg.className = 'gate-msg err';
         msg.textContent = 'Google sign-in failed: ' + AUTH_ERROR;
-        tidyUrl();
+      } else if (CAME_BACK_FROM_AUTH) {
+        msg.className = 'gate-msg err';
+        msg.textContent = 'Google sent you back, but the sign-in did not complete. Try again.';
       }
+      if (AUTH_ERROR || CAME_BACK_FROM_AUTH) tidyUrl();
       return;
     }
     tidyUrl();
