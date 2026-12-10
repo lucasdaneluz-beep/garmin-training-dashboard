@@ -63,6 +63,10 @@ Vercel → Project → Settings → Deployment Protection.
 
 ## Deploying to Vercel
 
+Live: **https://garmin-training-dashboard-bice.vercel.app**
+Project: `lucasdaneluz-beeps-projects/garmin-training-dashboard`
+Supabase: ref `mebdnzbciszhggdnlrxm`, West Europe (London) `eu-west-2`
+
 Three things have to be true, and the third is the one that bites.
 
 **1. Environment variables.** Vercel → Project → Settings → Environment
