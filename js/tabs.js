@@ -52,6 +52,9 @@ const TILES = {
 
 export const tabOfChart = (node) => CHARTS[node.dataset.k] || 'home';
 export const tabOfTile = (node) => TILES[node.dataset.k] || 'home';
+// Everything outside Home is daily-only: no 7-day aggregates or weekly bars.
+export const isDailyChart = (title) => (CHARTS[title] || 'home') !== 'home';
+export const isDailyTile = (label) => (TILES[label] || 'home') !== 'home';
 export const isTab = (id) => TABS.some((t) => t.id === id);
 
 /** Fill the bar and report taps. The active tab is marked by colour, a bar and aria-current. */
