@@ -4,7 +4,7 @@
 // property set, which is what colours the left edge and the dot.
 // ============================================================================
 
-import { el, r1, r2, mean, vals, inW, fmtD } from './format.js';
+import { el, r1, r2, mean, vals, inW, fmtD, dashEmpty } from './format.js';
 
 export function buildVerdict(ctx) {
   const { D, M, S7, S28, END, firstData, coverDays, vol7, volWeekAvg, acwr, longest } = ctx;
@@ -69,5 +69,6 @@ export function buildVerdict(ctx) {
      }</b>
      &nbsp;&middot;&nbsp; Race date <b style="color:var(--ink-2)">not set</b></p>`;
 
+  v.innerHTML = dashEmpty(v.innerHTML);
   return v;
 }
