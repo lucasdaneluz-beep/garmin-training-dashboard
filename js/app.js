@@ -12,6 +12,7 @@ import { buildCharts } from './charts-data.js';
 import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildSleepView } from './sleep.js';
+import { TABS, tabOfChart, tabOfTile, isTab, buildTabBar, markActiveTab } from './tabs.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull, refreshFromGarmin, garminTokenExpiry } from './api.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
@@ -66,12 +67,36 @@ function render(endDate) {
   $('#verdict').replaceWith(buildVerdict(ctx));
   $('#sleepView').replaceWith(buildSleepView(ctx));
 
-  const charts = $('#charts');
-  charts.replaceChildren(...buildCharts(ctx));
-
-  const tiles = $('#tiles');
-  tiles.replaceChildren(...buildTiles(ctx));
+  // Every chart and tile goes to exactly one view; unknown ones fall back to Home.
+  const charts = buildCharts(ctx);
+  const tiles = buildTiles(ctx);
+  for (const { id } of TABS) {
+    $('#charts-' + id).replaceChildren(...charts.filter((n) => tabOfChart(n) === id));
+    $('#tiles-' + id).replaceChildren(...tiles.filter((n) => tabOfTile(n) === id));
+  }
 }
+
+// ---------------------------------------------------------------------------
+// tabs
+// ---------------------------------------------------------------------------
+// The tab lives in the URL hash so a reload or the back button lands on the
+// same view, and each tab remembers where you had scrolled to.
+let currentTab = null;
+const scrollByTab = {};
+
+function setTab(id, { fromHash = false } = {}) {
+  if (!isTab(id)) id = 'home';
+  if (id === currentTab) return;
+  if (currentTab) scrollByTab[currentTab] = window.scrollY;
+  currentTab = id;
+
+  document.querySelectorAll('.view').forEach((v) => (v.hidden = v.dataset.view !== id));
+  markActiveTab($('#tabbar'), id);
+  if (!fromHash) history.pushState(null, '', id === 'home' ? window.location.pathname + window.location.search : '#' + id);
+  window.scrollTo(0, scrollByTab[id] || 0);
+}
+
+window.addEventListener('popstate', () => setTab(window.location.hash.slice(1), { fromHash: true }));
 
 // ---------------------------------------------------------------------------
 // data
@@ -273,6 +298,8 @@ const LOGIN_PAGE = './login.html';
 async function boot() {
   bindTooltip($('#tt'));
   wireChrome();
+  buildTabBar($('#tabbar'), (id) => setTab(id));
+  setTab(window.location.hash.slice(1), { fromHash: true });
 
   if (!isConfigured) {
     $('#configMsg').textContent = CONFIG_HELP;
