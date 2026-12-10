@@ -15,7 +15,7 @@ import { buildSleepView } from './sleep.js';
 import { TABS, tabOfChart, tabOfTile, isTab, buildTabBar, markActiveTab } from './tabs.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull, refreshFromGarmin, garminTokenExpiry } from './api.js';
-import { buildTodayBox } from './today.js';
+import { buildRingBox } from './today.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -75,10 +75,7 @@ function render(endDate) {
     $('#charts-' + id).replaceChildren(...charts.filter((n) => tabOfChart(n) === id));
     $('#tiles-' + id).replaceChildren(...tiles.filter((n) => tabOfTile(n) === id));
   }
-  for (const [id, kind] of [['steps', 'steps'], ['calories', 'calories']]) {
-    const box = buildTodayBox(DATA, kind);
-    $('#today-' + id).replaceChildren(...(box ? [box] : []));
-  }
+  for (const id of ['steps', 'calories', 'bb']) $('#today-' + id).replaceChildren(buildRingBox(ctx, id));
 }
 
 // ---------------------------------------------------------------------------
