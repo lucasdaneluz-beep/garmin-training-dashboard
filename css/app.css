@@ -140,3 +140,16 @@ body:not([data-tab="home"]) .daybar{display:flex}
 .sk-a{height:44px;width:60%;margin-left:auto}.sk-b{height:34px;width:70%}.sk-c{height:220px}.sk-d{height:160px}
 @keyframes skpulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* ---- pull-to-refresh pill ---- */
+html,body{overscroll-behavior-y:contain}
+.pull-pill{position:fixed;z-index:70;left:12px;right:12px;margin:0 auto;width:fit-content;top:calc(env(safe-area-inset-top) + 76px);max-width:min(92vw,420px);transform:translateY(var(--pull-y,0px));display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:99px;background:var(--surface-1);color:var(--ink);border:1px solid var(--ring);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+.pull-pill[hidden]{display:none}
+.pull-pill .pull-icon{flex:0 0 auto;width:16px;height:16px;border-radius:50%;border:2px solid var(--axis);border-top-color:var(--series-1)}
+.pull-pill[data-mode="armed"] .pull-icon{background:var(--series-1);border-color:var(--series-1)}
+.pull-pill[data-mode="running"] .pull-icon{animation:pullspin .9s linear infinite}
+.pull-pill[data-mode="ok"] .pull-icon{background:var(--good);border-color:var(--good)}
+.pull-pill[data-mode="warn"] .pull-icon{background:var(--warning);border-color:var(--warning)}
+.pull-pill[data-mode="bad"] .pull-icon{background:var(--critical);border-color:var(--critical)}
+@keyframes pullspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pull-pill[data-mode="running"] .pull-icon{animation:none;border-top-color:var(--axis)}}
