@@ -176,6 +176,33 @@ Deno.serve(async (req) => {
     const sleep = await ranged('Sleep', 7, 'get_sleep_summary_range',
       (r) => (((r as { nights?: unknown[] })?.nights ?? []) as Record<string, unknown>[]).flatMap((n) => (typeof n.date === 'string' ? sleepRow(n, n.date) : [])),
       { tool: 'get_sleep_summary', pick: (r, date) => sleepRow(r as Record<string, unknown>, date) });
+    // Stage timeline for the latest nights. get_sleep_data (raw Garmin, ~50 KB a night, checked 2026-12-10):
+    // sleepLevels[] of {startGMT 'YYYY-MM-DDTHH:MM:SS.0', endGMT, activityLevel 0 deep | 1 light | 2 REM | 3 awake}, contiguous,
+    // plus dailySleepDTO.sleepStartTimestampGMT/sleepEndTimestampGMT (epoch ms). Only the newest nights are fetched to stay
+    // inside the gateway rate limit; a failure leaves that night without a timeline and is reported in `warnings`.
+    const toMs = (v: unknown) => { const t = Date.parse(String(v).replace(/\.\d+$/, '') + 'Z'); return Number.isFinite(t) ? t : null; };
+    let stageFail = false;
+    for (const row of [...sleep].sort((a, b) => a.date.localeCompare(b.date)).slice(-7)) {
+      try {
+        const d = await mcp.tool('get_sleep_data', { date: row.date }) as { sleepLevels?: Record<string, unknown>[]; dailySleepDTO?: Record<string, unknown> };
+        const segs = (d.sleepLevels ?? []).flatMap((l) => {
+          const s0 = toMs(l.startGMT), e0 = toMs(l.endGMT), lv = num(l.activityLevel);
+          return s0 === null || e0 === null || lv === null || ![0, 1, 2, 3].includes(lv) || e0 <= s0 ? [] : [{ s0, e0, lv }];
+        });
+        if (!segs.length) continue;
+        const t0 = num(d.dailySleepDTO?.sleepStartTimestampGMT) ?? segs[0].s0;
+        const t1 = num(d.dailySleepDTO?.sleepEndTimestampGMT) ?? segs[segs.length - 1].e0;
+        (row as Record<string, unknown>).stages = {
+          start: new Date(t0).toISOString(), end: new Date(t1).toISOString(),
+          segs: segs.map((g) => [Math.round((g.s0 - t0) / 1000), Math.round((g.e0 - g.s0) / 1000), g.lv]),
+        };
+      } catch (e) {
+        if (e instanceof GarminError && (e.code === 'mcp_auth' || e.code === 'rate_limited')) throw e;
+        stageFail = true;
+      }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    if (stageFail) warnings.push('Sleep stage timeline');
     const sleepDays = new Set(sleep.map((r) => r.date));
     const missingSleep = dates.filter((d) => !sleepDays.has(d));
 
@@ -205,6 +232,17 @@ Deno.serve(async (req) => {
         if (d.has_data === false || typeof d.date !== 'string' || (tot === null && steps === null)) return [];
         return [{ date: d.date, tot, act: int(d.active_calories), steps, p: d.is_partial === true }];
       }));
+
+    // get_daily_steps: array of {calendarDate, totalSteps, totalDistance, stepGoal}; Garmin's step goal adapts day to day.
+    const goals: Record<string, number> = {};
+    await ranged('Step goal', 28, 'get_daily_steps', (r) => {
+      for (const d of (Array.isArray(r) ? r : []) as Record<string, unknown>[]) {
+        const g = int(d.stepGoal);
+        if (typeof d.calendarDate === 'string' && g !== null && g > 0) goals[d.calendarDate] = g;
+      }
+      return [];
+    });
+    for (const r of stats as Record<string, unknown>[]) if (goals[String(r.date)]) r.goal = goals[String(r.date)];
 
     // get_body_battery: array of {date, charged, drained, events[]}. The per-call range limit is not documented, so ask in 14-day chunks.
     const bb = await ranged('Body Battery', 14, 'get_body_battery', (r) =>
