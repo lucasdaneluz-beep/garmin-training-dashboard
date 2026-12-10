@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Training and recovery dashboard</title>
+<meta name="theme-color" content="#0c1726" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f8fc" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Training">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="A personal training and recovery dashboard with sleep stages, recovery signals and training trends.">
 <link rel="stylesheet" href="./css/tokens.css">
 <link rel="stylesheet" href="./css/app.css">
@@ -39,6 +48,9 @@
 </head>
 <body class="viz-root">
 
+<!-- Placeholder shown until the first screen is decided. -->
+<div class="skeleton" id="skeleton" aria-hidden="true"><i class="sk sk-a"></i><i class="sk sk-b"></i><i class="sk sk-c"></i><i class="sk sk-d"></i></div>
+
 <!-- Sign-in lives at ./login.html. This page is the dashboard, and boot() sends
      you there when there is no session, so the two are never on screen together. -->
 
@@ -60,6 +72,7 @@
  <div class="topbar">
   <div class="top-actions" role="toolbar" aria-label="Page actions">
     <button class="icon-btn" id="refreshBtn" type="button" aria-label="Refresh data from Garmin" title="Refresh data">
+      <span class="dot" id="refreshDot" hidden></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
     </button>
     <button class="icon-btn" id="thBtn" type="button" aria-label="Switch to light theme" title="Switch theme">
@@ -78,6 +91,7 @@
  </div>
 </header>
 <div class="weekbar" id="weekbar"></div>
+<div class="daybar" id="daybar" role="group" aria-label="Choose day"></div>
 <div id="tokenBanner" role="alert" hidden></div>
 <div id="refreshStatus" role="status" aria-live="polite"></div>
 <section class="view" id="view-home" data-view="home">
