@@ -57,9 +57,13 @@ function buildSegments(minutes) {
   return segments;
 }
 
-function timelineSvg(minutes, dateLabel) {
-  const x0 = 120;
-  const width = 676;
+// Two layouts of the same chart: the wide one for tablets and desktops, and a
+// compact one for phones (narrower label column and plot, same row heights) so
+// the labels stay at a readable size without the chart having to scroll.
+function timelineSvg(minutes, dateLabel, compact = false) {
+  const x0 = compact ? 58 : 120;
+  const width = compact ? 270 : 676;
+  const vbWidth = compact ? 340 : 820;
   const total = Math.max(minutes.inBed, 1);
   const segments = buildSegments(minutes);
   let cursor = 0;
@@ -88,7 +92,7 @@ function timelineSvg(minutes, dateLabel) {
     .map((y) => `<line class="sleep-row-line" x1="${x0}" y1="${y}" x2="${x0 + width}" y2="${y}" />`)
     .join('');
 
-  return `<svg class="sleep-timeline" viewBox="0 0 820 238" role="img" aria-label="Estimated sleep stages for ${dateLabel}. Total sleep ${durationLabel(minutes.sleep)} and time in bed ${totalLabel}.">
+  return `<svg class="sleep-timeline ${compact ? 'compact' : 'wide'}" viewBox="0 0 ${vbWidth} 238" ${compact ? 'aria-hidden="true"' : `role="img" aria-label="Estimated sleep stages for ${dateLabel}. Total sleep ${durationLabel(minutes.sleep)} and time in bed ${totalLabel}."`}>
     <title>Sleep stages for ${dateLabel}</title>
     ${grid}
     ${rows}
@@ -141,7 +145,7 @@ export function buildSleepView(ctx) {
     </div>
     <article class="sleep-card sleep-chart-card">
       <div class="sleep-card-heading"><div><h3>Sleep stages</h3><p>How the night moved between awake, REM, light and deep sleep.</p></div><div class="sleep-legend" aria-label="Sleep stage legend">${Object.entries(STAGES).map(([key, stage]) => `<span><i style="background:var(${stage.color})"></i>${stage.label}</span>`).join('')}</div></div>
-      ${timelineSvg(minutes, dateLabel)}
+      ${timelineSvg(minutes, dateLabel)}${timelineSvg(minutes, dateLabel, true)}
       <p class="sleep-disclaimer">The imported record contains stage totals, not the original minute-by-minute transitions. This timeline distributes those totals across typical sleep cycles so the Fitbit-style view remains useful without suggesting false precision.</p>
     </article>
     <article class="sleep-card sleep-breakdown-card"><div class="sleep-card-heading"><div><h3>Time spent in each stage</h3><p>Stage percentages are shown against total time in bed.</p></div></div>${stageRows(minutes)}</article>`;
