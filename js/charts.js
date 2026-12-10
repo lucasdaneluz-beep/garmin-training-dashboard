@@ -47,7 +47,15 @@ function barPath(x, y, w, h, r) {
 
 export function createChart(spec) {
   const card = el('div', 'card');
+  card.dataset.k = spec.title;
   card.append(el('h3', null, spec.title));
+
+  // Nothing to plot (for example a metric the last refresh did not fetch): say so
+  // rather than draw an axis made of NaN.
+  if (!spec.series.length || !spec.series[0].pts.length) {
+    card.append(el('p', 'sub', 'No data in this window.'));
+    return card;
+  }
 
   if (spec.series.length > 1) {
     const lg = el('div', 'legend');
