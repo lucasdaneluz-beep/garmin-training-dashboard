@@ -65,6 +65,7 @@
   </div>
   <div class="top-actions">
     <button class="ghost primary" id="refreshBtn">Refresh data</button>
+    <button class="ghost" id="pasteBtn">Paste data</button>
     <button class="ghost" id="tblBtn">Table view</button>
     <button class="ghost" id="thBtn">Dark</button>
     <button class="ghost" id="signOutBtn">Sign out</button>
@@ -78,8 +79,9 @@
  </nav>
 </header>
 <div class="weekbar" id="weekbar"></div>
+<div id="refreshStatus" role="status" aria-live="polite" style="padding:0 var(--pad,16px)"></div>
 <div class="panel" id="refreshPanel">
-  <p>This page can’t call Garmin on its own, so refreshing means dropping in a fresh pull. Applying it writes the new pull to your account and makes it the one on screen.</p>
+  <p>Manual fallback: if Refresh data can’t reach Garmin, drop in a fresh pull instead. Applying it writes the new pull to your account and makes it the one on screen.</p>
   <textarea id="pasteBox" placeholder="Paste a new GARMIN_DATA object here, starting with { and ending with }"></textarea>
   <div class="row">
     <button class="ghost primary" id="applyBtn">Apply pasted data</button>
