@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull } from './api.js';
-import { getSession, signIn, signOut, googleAuthUrl, onAuthStateChange } from './auth.js';
+import { getSession, signIn, signOut, googleAuthUrl, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -22,33 +22,6 @@ const PROMPT = 'Re-pull my Garmin data for the last 28 days and give me an updat
 
 // The one piece of state that is not derived: which pull we are showing.
 let DATA = null;
-
-// OAuth failures come back from Supabase as ?error=...&error_description=...
-// (query string) and, from some providers, in the hash. supabase-js consumes
-// the hash when it is imported, so this is read once, as early as possible, and
-// shown on the gate. Without it a failed Google round-trip just lands back on
-// the sign-in form and looks like nothing happened.
-const AUTH_ERROR = (() => {
-  const read = (raw) => new URLSearchParams(raw.replace(/^[?#]/, ''));
-  const params = [read(window.location.search), read(window.location.hash)];
-  const get = (key) => {
-    for (const p of params) {
-      const v = p.get(key);
-      if (v) return v;
-    }
-    return '';
-  };
-  const error = get('error');
-  const description = get('error_description').replace(/\+/g, ' ');
-  const code = get('error_code');
-  if (!error && !description) return '';
-  return [description || error, code && `(${code})`].filter(Boolean).join(' ');
-})();
-
-// True when the URL looks like a return from an auth provider: implicit-flow
-// tokens in the hash, or a PKCE code in the query. If neither produced a
-// session, the exchange failed, and saying so beats a silent gate.
-const CAME_BACK_FROM_AUTH = /[?#].*(access_token|code=)/.test(window.location.href);
 
 
 // ---------------------------------------------------------------------------
@@ -311,20 +284,33 @@ async function boot() {
   });
 
   try {
-    const session = await getSession();
-    if (!session) {
+    // The return from Google carries the session. adoptSessionFromUrl() either
+    // stores it or throws something worth showing.
+    let session = null;
+    try {
+      session = await adoptSessionFromUrl();
+    } catch (err) {
       show('auth');
       const msg = $('#authMsg');
-      if (AUTH_ERROR) {
-        msg.className = 'gate-msg err';
-        msg.textContent = 'Google sign-in failed: ' + AUTH_ERROR;
-      } else if (CAME_BACK_FROM_AUTH) {
-        msg.className = 'gate-msg err';
-        msg.textContent = 'Google sent you back, but the sign-in did not complete. Try again.';
-      }
-      if (AUTH_ERROR || CAME_BACK_FROM_AUTH) tidyUrl();
+      msg.className = 'gate-msg err';
+      msg.textContent = 'Google sign-in failed: ' + (err.message || err);
+      tidyUrl();
       return;
     }
+
+    if (!session) session = await getSession();
+
+    if (!session) {
+      show('auth');
+      if (window.__RETURN_URL__) {
+        const msg = $('#authMsg');
+        msg.className = 'gate-msg err';
+        msg.textContent = 'Google sent you back, but the sign-in did not complete. Try again.';
+        tidyUrl();
+      }
+      return;
+    }
+
     tidyUrl();
     await loadOnce();
   } catch (err) {

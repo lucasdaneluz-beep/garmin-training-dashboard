@@ -18,6 +18,21 @@
   }
 }
 </script>
+<!--
+  Runs before any module. supabase-js removes the auth parameters from the URL
+  during initialisation, so this is the only point where the return from Google
+  can be observed. If the exchange then fails there is otherwise nothing left to
+  look at, and the page just shows the sign-in form again.
+-->
+<script>
+  (function () {
+    try {
+      if (/access_token|error_description|[?&]code=/.test(location.href)) {
+        window.__RETURN_URL__ = location.href;
+      }
+    } catch (e) { /* nothing useful to do */ }
+  })();
+</script>
 </head>
 <body class="viz-root">
 

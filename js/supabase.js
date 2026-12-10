@@ -14,7 +14,12 @@ export const supabase = isConfigured
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // Off on purpose. When supabase-js handles the return from a provider
+        // itself, a failed exchange is swallowed: initialisation gives up,
+        // getSession() reports "no session", and the page shows the sign-in
+        // form again with no explanation. auth.js reads the URL instead, so a
+        // failure is a message rather than a mystery.
+        detectSessionInUrl: false,
       },
     })
   : null;
