@@ -52,3 +52,6 @@ export const el = (t, c, h) => {
   if (h !== undefined) e.innerHTML = h;
   return e;
 };
+
+// A figure computed from no data can stringify as null/undefined/NaN. Show a dash.
+export const dashEmpty = (html) => html.replace(/\b(null|undefined|NaN)\b/g, '–');
