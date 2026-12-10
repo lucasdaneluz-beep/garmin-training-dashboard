@@ -74,23 +74,12 @@
     <span class="eyebrow">PERSONAL TRAINING · RECOVERY</span>
     <h1>Training &amp; recovery</h1>
     <p class="sub" id="sub"></p>
-    <button class="ghost" id="pasteBtn" type="button">Paste data</button>
   </div>
  </div>
 </header>
 <div class="weekbar" id="weekbar"></div>
 <div id="tokenBanner" role="alert" hidden></div>
 <div id="refreshStatus" role="status" aria-live="polite"></div>
-<div class="panel" id="refreshPanel">
-  <p>Manual fallback: if Refresh data can’t reach Garmin, drop in a fresh pull instead. Applying it writes the new pull to your account and makes it the one on screen.</p>
-  <textarea id="pasteBox" placeholder="Paste a new GARMIN_DATA object here, starting with { and ending with }"></textarea>
-  <div class="row">
-    <button class="ghost primary" id="applyBtn">Apply pasted data</button>
-    <button class="ghost" id="copyBtn">Copy the prompt</button>
-    <span class="pt" id="promptText"></span>
-  </div>
-  <div id="refreshMsg"></div>
-</div>
 <section class="view" id="view-home" data-view="home">
  <div class="verdict" id="verdict"></div>
  <div class="charts" id="charts-home"></div>
@@ -128,7 +117,7 @@
 <section class="gate" id="emptyGate" hidden>
   <div class="gate-card">
     <h1 id="emptyTitle">No data yet</h1>
-    <p class="sub">There is no imported Garmin pull on this account. Open <b>Refresh data</b> on the dashboard and paste a <code>GARMIN_DATA</code> block.</p>
+    <p class="sub">There is no imported Garmin pull on this account. Use the <b>Refresh data</b> button on the dashboard to pull your Garmin data.</p>
     <p class="sub" id="emptyHint"></p>
   </div>
 </section>
