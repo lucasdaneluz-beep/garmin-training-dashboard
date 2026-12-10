@@ -18,11 +18,11 @@ import { toGarminData } from './data-shape.js';
 // Only the columns the page actually reads are selected.
 const CHILD_QUERIES = [
   ['activities', 'activities', 'date,type,km,dur_s,hr,cal'],
-  ['sleep', 'sleep_records', 'date,hours,score,deep_pct,rem_pct,awake_s,resting_hr,hrv_ms,stress'],
+  ['sleep', 'sleep_records', 'date,hours,score,deep_pct,rem_pct,awake_s,resting_hr,hrv_ms,stress,stages'],
   ['hrv', 'hrv_readings', 'date,nightly_ms,weekly_avg_ms'],
   ['resp', 'respiration_readings', 'date,breaths_per_min'],
   ['bb', 'body_battery_days', 'date,charged,drained'],
-  ['stats', 'daily_stats', 'date,total_kcal,active_kcal,steps,is_partial'],
+  ['stats', 'daily_stats', 'date,total_kcal,active_kcal,steps,is_partial,step_goal'],
   ['intensity', 'intensity_weeks', 'week_start,moderate_min,vigorous_min,total'],
   ['stress', 'stress_weeks', 'week_start,value'],
   ['missing', 'pull_missing_days', 'metric,date'],
