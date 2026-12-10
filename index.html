@@ -58,17 +58,23 @@
 <div class="wrap">
 <header>
  <div class="topbar">
-  <div class="brand-lockup">
+  <div class="brand-lockup" id="brand">
     <span class="eyebrow">PERSONAL TRAINING · RECOVERY</span>
     <h1>Training &amp; recovery</h1>
     <p class="sub" id="sub"></p>
+    <button class="ghost" id="pasteBtn" type="button">Paste data</button>
   </div>
-  <div class="top-actions">
-    <button class="ghost primary" id="refreshBtn">Refresh data</button>
-    <button class="ghost" id="pasteBtn">Paste data</button>
-    <button class="ghost" id="tblBtn">Table view</button>
-    <button class="ghost" id="thBtn">Dark</button>
-    <button class="ghost" id="signOutBtn">Sign out</button>
+  <div class="top-actions" role="toolbar" aria-label="Page actions">
+    <button class="icon-btn" id="refreshBtn" type="button" aria-label="Refresh data from Garmin" title="Refresh data">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+    </button>
+    <button class="icon-btn" id="thBtn" type="button" aria-label="Switch to light theme" title="Switch theme">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button class="icon-btn" id="signOutBtn" type="button" aria-label="Sign out" title="Sign out">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+    </button>
   </div>
  </div>
 </header>
@@ -102,11 +108,13 @@
 </section>
 <section class="view" id="view-steps" data-view="steps" hidden>
  <h2 class="view-title">Steps</h2>
+ <div id="today-steps"></div>
  <div class="charts" id="charts-steps"></div>
  <div class="grid" id="tiles-steps"></div>
 </section>
 <section class="view" id="view-calories" data-view="calories" hidden>
  <h2 class="view-title">Calories</h2>
+ <div id="today-calories"></div>
  <div class="charts" id="charts-calories"></div>
  <div class="grid" id="tiles-calories"></div>
 </section>
