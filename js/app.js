@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildSleepView } from './sleep.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
-import { loadDashboard, importPull, refreshFromGarmin } from './api.js';
+import { loadDashboard, importPull, refreshFromGarmin, garminTokenExpiry } from './api.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -89,10 +89,33 @@ async function load() {
     DATA = data;
     show('dashboard');
     render(DATA.meta.window_end);
+    checkTokenExpiry();
   } catch (err) {
     console.error(err);
     showProblem('Could not load your data', err.message);
   }
+}
+
+// Warn two weeks before the Garmin MCP token lapses, and say how to renew it.
+const WARN_DAYS = 14;
+async function checkTokenExpiry() {
+  const banner = $('#tokenBanner');
+  const iso = await garminTokenExpiry();
+  const ms = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(ms)) { banner.hidden = true; return; }
+  const days = Math.ceil((ms - Date.now()) / 86400000);
+  if (days > WARN_DAYS) { banner.hidden = true; return; }
+  banner.className = days <= 0 ? 'expired' : '';
+  banner.replaceChildren(
+    document.createTextNode(
+      days <= 0
+        ? 'Your Garmin connection has expired, so Refresh data will fail. Renew it by running '
+        : `Your Garmin connection expires in ${days} day${days === 1 ? '' : 's'}. Renew it by running `
+    ),
+    Object.assign(document.createElement('code'), { textContent: 'node scripts/renew-garmin-token.mjs' }),
+    document.createTextNode(' and signing in to Garmin when the page opens.')
+  );
+  banner.hidden = false;
 }
 
 // The password form and the Google redirect can both land here. Without a
