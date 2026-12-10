@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildSleepView } from './sleep.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
-import { loadDashboard, importPull } from './api.js';
+import { loadDashboard, importPull, refreshFromGarmin } from './api.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -154,10 +154,39 @@ async function applyPasted(text) {
 // chrome
 // ---------------------------------------------------------------------------
 function wireChrome() {
-  $('#refreshBtn').addEventListener('click', () => {
+  $('#pasteBtn').addEventListener('click', () => {
     const p = $('#refreshPanel');
     p.classList.toggle('open');
-    $('#refreshBtn').textContent = p.classList.contains('open') ? 'Close' : 'Refresh data';
+    $('#pasteBtn').textContent = p.classList.contains('open') ? 'Close' : 'Paste data';
+  });
+
+  $('#refreshBtn').addEventListener('click', async () => {
+    const btn = $('#refreshBtn');
+    const out = $('#refreshStatus');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Fetching from Garmin…';
+    out.textContent = 'Pulling the last 28 days from Garmin. This can take up to a minute.';
+    out.style.color = 'var(--ink-2)';
+    try {
+      const r = await refreshFromGarmin();
+      await load();
+      const c = r.counts || {};
+      out.textContent = `Updated: ${c.activities} activities, ${c.sleep} nights of sleep, ${c.hrv} HRV readings.`;
+      out.style.color = 'var(--good)';
+    } catch (err) {
+      const hint = {
+        mcp_auth: ' Check GARMIN_MCP_TOKEN on the function.',
+        mcp_unreachable: ' Is the Garmin MCP server running?',
+        empty: ' Re-run garmin-mcp-auth to renew the Garmin tokens.',
+        not_configured: ' Set the function secrets (see README).',
+      }[err.code] || '';
+      out.textContent = 'Refresh failed: ' + err.message + hint + ' Your existing data is unchanged.';
+      out.style.color = 'var(--critical)';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Refresh data';
+    }
   });
 
   $('#applyBtn').addEventListener('click', async () => {
@@ -171,7 +200,7 @@ function wireChrome() {
 
     if (!msg) {
       $('#refreshPanel').classList.remove('open');
-      $('#refreshBtn').textContent = 'Refresh data';
+      $('#pasteBtn').textContent = 'Paste data';
       $('#pasteBox').value = '';
     }
   });
