@@ -24,6 +24,22 @@ export async function signOut() {
   if (error) throw error;
 }
 
+/**
+ * Redirects the browser to Google, then back to the app.
+ *
+ * The redirect target has to be in the project's Auth > URL Configuration
+ * allow list, otherwise Supabase refuses and sends the user to the Site URL
+ * instead. window.location.origin is used rather than a hard-coded domain so
+ * localhost and the deployment both work without a build step.
+ */
+export async function signInWithGoogle() {
+  const { error } = await requireClient().auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin },
+  });
+  if (error) throw error;
+}
+
 export function onAuthStateChange(handler) {
   const { data } = requireClient().auth.onAuthStateChange((event, session) => handler(event, session));
   return () => data.subscription.unsubscribe();

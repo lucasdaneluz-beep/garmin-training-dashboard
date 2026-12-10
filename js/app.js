@@ -13,7 +13,7 @@ import { buildTiles } from './tiles.js';
 import { buildVerdict } from './verdict.js';
 import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, importPull } from './api.js';
-import { getSession, signIn, signOut, onAuthStateChange } from './auth.js';
+import { getSession, signIn, signOut, signInWithGoogle, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -81,6 +81,25 @@ async function load() {
     console.error(err);
     showProblem('Could not load your data', err.message);
   }
+}
+
+// The password form and the Google redirect can both land here. Without a
+// guard the OAuth return would run load() twice, because supabase-js fires
+// SIGNED_IN while the form's own load() is still in flight.
+let inFlight = null;
+function loadOnce() {
+  if (inFlight) return inFlight;
+  inFlight = load().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+// After an OAuth return the tokens sit in the URL. They have been consumed by
+// then, so strip them rather than leave them in the address bar or in history.
+function tidyUrl() {
+  if (!/[?#].*(access_token|refresh_token|code=|error_description)/.test(window.location.href)) return;
+  window.history.replaceState({}, document.title, window.location.pathname);
 }
 
 // Validation is the original page's own, unchanged: a payload it would have
@@ -192,12 +211,28 @@ function wireChrome() {
       await signIn($('#email').value.trim(), $('#password').value);
       msg.textContent = '';
       $('#password').value = '';
-      await load();
+      await loadOnce();
     } catch (err) {
       msg.className = 'gate-msg err';
       msg.textContent = err.message || 'Sign-in failed.';
     } finally {
       $('#signInBtn').disabled = false;
+    }
+  });
+
+  $('#googleBtn').addEventListener('click', async () => {
+    const msg = $('#authMsg');
+    msg.className = 'gate-msg';
+    msg.textContent = 'Taking you to Google…';
+    $('#googleBtn').disabled = true;
+
+    try {
+      // This navigates away on success, so there is nothing after it to run.
+      await signInWithGoogle();
+    } catch (err) {
+      msg.className = 'gate-msg err';
+      msg.textContent = err.message || 'Google sign-in could not start.';
+      $('#googleBtn').disabled = false;
     }
   });
 }
@@ -219,6 +254,13 @@ async function boot() {
     if (event === 'SIGNED_OUT') {
       DATA = null;
       show('auth');
+      return;
+    }
+    // Fires on the Google redirect return, and on the password form (where
+    // loadOnce() is already running, so this is a no-op).
+    if (event === 'SIGNED_IN' && !DATA) {
+      tidyUrl();
+      loadOnce();
     }
   });
 
@@ -228,7 +270,8 @@ async function boot() {
       show('auth');
       return;
     }
-    await load();
+    tidyUrl();
+    await loadOnce();
   } catch (err) {
     console.error(err);
     $('#configMsg').textContent = err.message;
