@@ -17,6 +17,7 @@ import { buildWeekbar, buildSubtitle, buildFooter } from './nav.js';
 import { loadDashboard, refreshFromGarmin, garminTokenExpiry } from './api.js';
 import { buildRingBox } from './today.js';
 import { fmtD } from './format.js';
+import { initPull, startRunning, endRunning } from './pull.js';
 import { getSession, signOut, adoptSessionFromUrl, onAuthStateChange } from './auth.js';
 import { isConfigured, CONFIG_HELP } from './config.js';
 
@@ -217,12 +218,13 @@ function tidyUrl() {
 // ---------------------------------------------------------------------------
 // chrome
 // ---------------------------------------------------------------------------
-function wireChrome() {
-  $('#refreshBtn').addEventListener('click', async () => {
+// One refresh, whether it was started by the button or by pulling down.
+async function runRefresh() {
     const btn = $('#refreshBtn');
     const out = $('#refreshStatus');
     if (btn.disabled) return;
     btn.disabled = true;
+    startRunning();
     btn.classList.add('spinning');
     btn.setAttribute('aria-label', 'Fetching from Garmin');
     out.textContent = 'Pulling the last 28 days from Garmin. This can take up to a minute.';
@@ -237,6 +239,7 @@ function wireChrome() {
         `Updated: ${n(c.activities)} activities, ${n(c.sleep)} nights of sleep, ${n(c.body_battery)} Body Battery days, ${n(c.stats)} days of steps and calories, ${n(c.intensity_weeks)} weeks of intensity minutes.` +
         (missing.length ? ` Could not fetch: ${missing.join(', ')}.` : '');
       out.style.color = missing.length ? 'var(--warning)' : 'var(--good)';
+      endRunning(missing.length ? `Updated, but could not fetch: ${missing.join(', ')}` : 'Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), missing.length ? 'warn' : 'ok');
     } catch (err) {
       const hint = {
         mcp_auth: ' Check GARMIN_MCP_TOKEN on the function.',
@@ -247,12 +250,17 @@ function wireChrome() {
       }[err.code] || '';
       out.textContent = 'Refresh failed: ' + err.message + hint + ' Your existing data is unchanged.';
       out.style.color = 'var(--critical)';
+      endRunning('Refresh failed: ' + err.message + hint + ' Your data is unchanged.', 'bad');
     } finally {
       btn.disabled = false;
       btn.classList.remove('spinning');
       updateBadge();
     }
-  });
+}
+
+function wireChrome() {
+  $('#refreshBtn').addEventListener('click', runRefresh);
+  initPull({ pillEl: $('#pullPill'), onTrigger: runRefresh, isBusy: () => $('#refreshBtn').disabled });
 
   // Icon shows the theme you would switch to; the label says the same for screen readers.
   const isDark = () =>
