@@ -1,6 +1,8 @@
-// garmin-refresh: pulls the last 28 days from a self-hosted Taxuspt/garmin_mcp
-// (streamable-http transport) and writes them through import_garmin_pull as the
-// signed-in user. Secrets (GARMIN_MCP_URL, GARMIN_MCP_TOKEN) stay server-side.
+// garmin-refresh: refreshes the 28-day window from a self-hosted Taxuspt/garmin_mcp
+// (streamable-http transport) and writes it through import_garmin_pull as the
+// signed-in user. The first refresh of each week fetches all 28 days. Later ones
+// fetch sleep, HRV and respiration for the last 3 days only and carry the older
+// rows forward from the active pull. Secrets (GARMIN_MCP_URL, GARMIN_MCP_TOKEN) stay server-side.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 const CORS = {
@@ -17,41 +19,87 @@ class GarminError extends Error {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+// ---- timing ---------------------------------------------------------------
+// One entry per request attempt, plus the two database steps. Each is logged as
+// it finishes, so a run that dies part-way still leaves a trail, and the whole
+// list is returned as `timing`. Names, dates and durations only: no health values.
+type Call = { step: string; from?: string; to?: string; ms: number; attempt?: number; outcome: string; wait_ms?: number };
+function timer() {
+  const t0 = performance.now();
+  const run = crypto.randomUUID().slice(0, 8);
+  const calls: Call[] = [];
+  const log = (kind: string, data: object) => console.log(JSON.stringify({ kind, run, ...data }));
+  return {
+    add(call: Call) { calls.push(call); log('refresh_call', call); return call; },
+    since: (start: number) => Math.round(performance.now() - start),
+    // Changes the outcome of a call whose transport worked but whose tool failed.
+    fail(call: Call) { call.outcome = 'tool_error'; log('refresh_tool_error', { step: call.step, from: call.from }); },
+    done(outcome: string) {
+      const total_ms = Math.round(performance.now() - t0);
+      const waited_ms = calls.reduce((a, c) => a + (c.wait_ms ?? 0), 0);
+      log('refresh_total', { outcome, total_ms, waited_ms, attempts: calls.length });
+      return { run, total_ms, waited_ms, calls };
+    },
+  };
+}
+type Timer = ReturnType<typeof timer>;
+
 // ---- minimal MCP client (JSON-RPC over streamable HTTP) -------------------
-async function mcpClient(url: string, token: string) {
+async function mcpClient(url: string, token: string, timing: Timer) {
   let sid: string | null = null;
   let id = 0;
+  let last: Call | null = null;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   async function rpc(method: string, params: unknown, notify = false) {
     // The hosted gateway answers {"error":"rate_limited"} when called too fast
     // (observed 2026-12-10 after ~60 calls in 8 s). Back off and retry.
+    const p = params as { name?: string; arguments?: Record<string, unknown> } | undefined;
+    const a = p?.arguments;
+    const label = {
+      step: p?.name ?? method,
+      from: (a?.start_date ?? a?.date ?? a?.end_date) as string | undefined,
+      to: a?.start_date ? a.end_date as string : undefined,
+    };
     for (let attempt = 1; ; attempt++) {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          Authorization: `Bearer ${token}`,
-          ...(sid ? { 'mcp-session-id': sid } : {}),
-        },
-        body: JSON.stringify(notify ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id: ++id, method, params }),
-      });
-      if (res.status === 401 || res.status === 403) throw new GarminError('mcp_auth', 'The Garmin MCP server rejected the bearer token.');
-      sid = res.headers.get('mcp-session-id') ?? sid;
-      const isSse = res.headers.get('content-type')?.includes('text/event-stream');
-      if (notify && res.ok) { await res.body?.cancel(); return null; }
-      const text = await res.text();
-      if (!isSse && (res.status === 429 || /rate_limited/.test(text))) {
-        if (attempt >= 5) throw new GarminError('rate_limited', 'The Garmin MCP server is rate limiting requests. Try again in a minute.');
-        const wait = Number(res.headers.get('retry-after'));
-        await sleep(Number.isFinite(wait) && wait > 0 ? Math.min(wait, 20) * 1000 : 3000 * attempt);
-        continue;
+      const startedAt = performance.now();
+      let outcome = 'network_error';
+      let waitMs: number | undefined;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+            Authorization: `Bearer ${token}`,
+            ...(sid ? { 'mcp-session-id': sid } : {}),
+          },
+          body: JSON.stringify(notify ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id: ++id, method, params }),
+        });
+        outcome = `http_${res.status}`;
+        if (res.status === 401 || res.status === 403) throw new GarminError('mcp_auth', 'The Garmin MCP server rejected the bearer token.');
+        sid = res.headers.get('mcp-session-id') ?? sid;
+        const isSse = res.headers.get('content-type')?.includes('text/event-stream');
+        if (notify && res.ok) { await res.body?.cancel(); outcome = 'ok'; return null; }
+        const text = await res.text();
+        if (!isSse && (res.status === 429 || /rate_limited/.test(text))) {
+          outcome = 'rate_limited';
+          if (attempt >= 5) throw new GarminError('rate_limited', 'The Garmin MCP server is rate limiting requests. Try again in a minute.');
+          const wait = Number(res.headers.get('retry-after'));
+          waitMs = Number.isFinite(wait) && wait > 0 ? Math.min(wait, 20) * 1000 : 3000 * attempt;
+        } else {
+          if (!res.ok) throw new GarminError('mcp_unreachable', `Garmin MCP server answered ${res.status}.`);
+          outcome = 'bad_response';
+          const line = isSse ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).pop() ?? '' : text;
+          const msg = JSON.parse(line);
+          if (msg.error) { outcome = 'mcp_error'; throw new GarminError('mcp_error', msg.error.message ?? 'MCP error'); }
+          outcome = 'ok';
+          return msg.result;
+        }
+      } finally {
+        // Timed before any retry wait, which is reported separately as wait_ms.
+        last = timing.add({ ...label, ms: timing.since(startedAt), attempt, outcome, ...(waitMs ? { wait_ms: waitMs } : {}) });
       }
-      if (!res.ok) throw new GarminError('mcp_unreachable', `Garmin MCP server answered ${res.status}.`);
-      const line = isSse ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).pop() ?? '' : text;
-      const msg = JSON.parse(line);
-      if (msg.error) throw new GarminError('mcp_error', msg.error.message ?? 'MCP error');
-      return msg.result;
+      await sleep(waitMs!);
     }
   }
   await rpc('initialize', {
@@ -61,14 +109,15 @@ async function mcpClient(url: string, token: string) {
   return {
     async tool(name: string, args: Record<string, unknown>) {
       const r = await rpc('tools/call', { name, arguments: args });
+      const call = last!;
       const texts: string[] = (r?.content ?? []).filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text);
-      if (r?.isError) throw new GarminError('garmin_error', texts.join(' ') || 'tool error');
+      if (r?.isError) { timing.fail(call); throw new GarminError('garmin_error', texts.join(' ') || 'tool error'); }
       // List-returning tools may come back as one JSON array, several blocks (one per item) or structuredContent.result.
       if (Array.isArray(r?.structuredContent?.result)) return r.structuredContent.result;
       try {
         const parsed = texts.map((t) => JSON.parse(t));
         return parsed.length === 1 ? parsed[0] : parsed;
-      } catch { throw new GarminError('garmin_error', texts.join(' ').slice(0, 200) || 'unreadable tool result'); }
+      } catch { timing.fail(call); throw new GarminError('garmin_error', texts.join(' ').slice(0, 200) || 'unreadable tool result'); }
     },
   };
 }
@@ -89,10 +138,43 @@ const chunk = <T,>(items: T[], size: number): T[][] => {
   return out;
 };
 
+// ---- carrying earlier nights forward --------------------------------------
+type Row = { date: string; [key: string]: unknown };
+type History = { sleep: Row[]; hrv: Row[]; resp: Row[] };
+const RECENT_DAYS = 3;
+const shiftIso = (day: string, by: number) => iso(new Date(Date.parse(day) + by * 86400000));
+// Weeks start on Monday, 00:00 UTC.
+const weekStart = (d: Date) => shiftIso(iso(d), -((d.getUTCDay() + 6) % 7));
+// Fresh rows win; a date Garmin did not return this time keeps its stored row.
+const merge = (old: Row[], fresh: Row[]) =>
+  [...new Map([...old, ...fresh].map((r) => [r.date, r])).values()].sort((a, b) => a.date.localeCompare(b.date));
+
+// The active pull's nightly rows, renamed back to the payload's short keys.
+// Returns null if any read fails, which makes the caller fetch everything.
+async function readHistory(db: ReturnType<typeof createClient>, pullId: string, from: string): Promise<History | null> {
+  const read = (table: string, columns: string) => db.from(table).select(columns).eq('pull_id', pullId).gte('date', from);
+  const [sleep, hrv, resp] = await Promise.all([
+    read('sleep_records', 'date,hours,score,deep_pct,rem_pct,awake_s,resting_hr,hrv_ms,stress,stages'),
+    read('hrv_readings', 'date,nightly_ms,weekly_avg_ms'),
+    read('respiration_readings', 'date,breaths_per_min'),
+  ]);
+  if (sleep.error || hrv.error || resp.error) return null;
+  const rows = (d: unknown) => (d ?? []) as Row[];
+  return {
+    sleep: rows(sleep.data).map((r) => ({
+      date: r.date, h: r.hours, score: r.score, deep: r.deep_pct, rem: r.rem_pct, awake_s: r.awake_s,
+      rhr: r.resting_hr, hrv: r.hrv_ms, stress: r.stress, ...(r.stages ? { stages: r.stages } : {}),
+    })),
+    hrv: rows(hrv.data).map((r) => ({ date: r.date, n: r.nightly_ms, w: r.weekly_avg_ms })),
+    resp: rows(resp.data).map((r) => ({ date: r.date, s: r.breaths_per_min })),
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed', message: 'Use POST.' }, 405);
 
+  let timing: Timer | null = null;
   try {
     const mcpUrl = Deno.env.get('GARMIN_MCP_URL');
     const mcpToken = Deno.env.get('GARMIN_MCP_TOKEN');
@@ -116,15 +198,40 @@ Deno.serve(async (req) => {
     const tokenExpiresAt = Deno.env.get('GARMIN_MCP_TOKEN_EXPIRES_AT') ?? null;
     if (checkOnly) return json({ ok: true, token_expires_at: tokenExpiresAt });
 
+    timing = timer();
+
     // Carry static profile fields forward from the current active pull.
+    let dbStart = performance.now();
     const { data: prev, error: prevErr } = await db.from('garmin_pulls').select('*').eq('is_active', true)
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (prevErr) return json({ error: 'auth', message: prevErr.message }, 401);
+    timing.add({ step: 'db_read_previous', ms: timing.since(dbStart), outcome: prevErr ? 'error' : 'ok' });
+    if (prevErr) return json({ error: 'auth', message: prevErr.message, timing: timing.done('auth') }, 401);
 
     const end = new Date(); const start = new Date(end.getTime() - (days - 1) * 86400000);
     const dates = Array.from({ length: days }, (_, i) => iso(new Date(start.getTime() + i * 86400000)));
 
-    const mcp = await mcpClient(mcpUrl, mcpToken);
+    // Fetch everything when there is nothing usable to build on, or on the first
+    // refresh of the week, which also picks up late syncs, edits and deletions.
+    let history: History | null = null;
+    if (prev && prev.window_start <= iso(start) && iso(new Date(prev.created_at)) >= weekStart(end)) {
+      dbStart = performance.now();
+      history = await readHistory(db, prev.id, iso(start));
+      timing.add({ step: 'db_read_history', ms: timing.since(dbStart), outcome: history ? 'ok' : 'error' });
+      // A section left empty by a failed pull needs all 28 days again.
+      if (!history?.sleep.length || !history.hrv.length || !history.resp.length) history = null;
+    }
+    // A longer gap since the last pull widens the recent window to cover it.
+    let freshFrom = iso(start);
+    if (history) {
+      const recent = shiftIso(iso(end), 1 - RECENT_DAYS);
+      const sinceLast = shiftIso(prev.window_end, -1);
+      const from = sinceLast < recent ? sinceLast : recent;
+      if (from > freshFrom) freshFrom = from;
+    }
+    const nightDates = dates.filter((d) => d >= freshFrom);
+    const mode = history ? 'recent' : 'full';
+
+    const mcp = await mcpClient(mcpUrl, mcpToken, timing);
 
     const acts = await mcp.tool('get_activities_by_date', { start_date: iso(start), end_date: iso(end), page_size: 200 });
     const activities = (acts.activities ?? [])
@@ -142,15 +249,15 @@ Deno.serve(async (req) => {
     // sleep and HRV tripped the gateway's rate limit. A chunk whose range call
     // fails is retried night by night with a pause between calls.
     const warnings: string[] = [];
-    const chunksOf = (size: number) => chunk(dates, size);
 
     async function ranged<T>(
       name: string, size: number, rangeTool: string, pickRange: (r: unknown) => T[],
       dayTool?: { tool: string; pick: (r: unknown, date: string) => T[] },
+      wanted: string[] = dates,
     ): Promise<T[]> {
       const rows: T[] = [];
       let anyOk = false;
-      for (const c of chunksOf(size)) {
+      for (const c of chunk(wanted, size)) {
         try {
           rows.push(...pickRange(await mcp.tool(rangeTool, { start_date: c[0], end_date: c[c.length - 1] })));
           anyOk = true;
@@ -173,9 +280,13 @@ Deno.serve(async (req) => {
         date, h: num(s.sleep_hours), score: int(s.sleep_score), deep: num(s.deep_sleep_percent), rem: num(s.rem_sleep_percent),
         awake_s: int(s.awake_seconds), rhr: int(s.resting_heart_rate_bpm), hrv: int(s.avg_overnight_hrv), stress: int(s.avg_sleep_stress),
       }];
-    const sleep = await ranged('Sleep', 7, 'get_sleep_summary_range',
+    const freshSleep = await ranged('Sleep', 7, 'get_sleep_summary_range',
       (r) => (((r as { nights?: unknown[] })?.nights ?? []) as Record<string, unknown>[]).flatMap((n) => (typeof n.date === 'string' ? sleepRow(n, n.date) : [])),
-      { tool: 'get_sleep_summary', pick: (r, date) => sleepRow(r as Record<string, unknown>, date) });
+      { tool: 'get_sleep_summary', pick: (r, date) => sleepRow(r as Record<string, unknown>, date) }, nightDates) as Row[];
+    // A re-fetched night keeps its stored timeline unless a new one arrives below.
+    const storedStages = new Map((history?.sleep ?? []).map((r) => [r.date, r.stages]));
+    for (const r of freshSleep) if (storedStages.get(r.date)) r.stages = storedStages.get(r.date);
+    const sleep = merge(history?.sleep ?? [], freshSleep);
     // Stage timeline for the latest nights. get_sleep_data (raw Garmin, ~50 KB a night, checked 2026-12-10):
     // sleepLevels[] of {startGMT 'YYYY-MM-DDTHH:MM:SS.0', endGMT, activityLevel 0 deep | 1 light | 2 REM | 3 awake}, contiguous,
     // plus dailySleepDTO.sleepStartTimestampGMT/sleepEndTimestampGMT (epoch ms). Only the newest nights are fetched to stay
@@ -183,6 +294,7 @@ Deno.serve(async (req) => {
     const toMs = (v: unknown) => { const t = Date.parse(String(v).replace(/\.\d+$/, '') + 'Z'); return Number.isFinite(t) ? t : null; };
     let stageFail = false;
     for (const row of [...sleep].sort((a, b) => a.date.localeCompare(b.date)).slice(-7)) {
+      if (row.date < freshFrom && row.stages) continue;
       try {
         const d = await mcp.tool('get_sleep_data', { date: row.date }) as { sleepLevels?: Record<string, unknown>[]; dailySleepDTO?: Record<string, unknown> };
         const segs = (d.sleepLevels ?? []).flatMap((l) => {
@@ -200,7 +312,6 @@ Deno.serve(async (req) => {
         if (e instanceof GarminError && (e.code === 'mcp_auth' || e.code === 'rate_limited')) throw e;
         stageFail = true;
       }
-      await new Promise((r) => setTimeout(r, 400));
     }
     if (stageFail) warnings.push('Sleep stage timeline');
     const sleepDays = new Set(sleep.map((r) => r.date));
@@ -213,9 +324,10 @@ Deno.serve(async (req) => {
       if (typeof h.status === 'string') hrvStatus[date] = h.status;
       return [{ date, n: int(h.last_night_avg_hrv_ms), w: int(h.weekly_avg_hrv_ms) }];
     };
-    const hrv = await ranged('HRV', 14, 'get_hrv_trend',
+    const freshHrv = await ranged('HRV', 14, 'get_hrv_trend',
       (r) => (((r as { trend?: unknown[] })?.trend ?? []) as Record<string, unknown>[]).flatMap((h) => (typeof h.date === 'string' ? hrvRow(h, h.date) : [])),
-      { tool: 'get_hrv_data', pick: (r, date) => hrvRow(r as Record<string, unknown>, date) });
+      { tool: 'get_hrv_data', pick: (r, date) => hrvRow(r as Record<string, unknown>, date) }, nightDates) as Row[];
+    const hrv = merge(history?.hrv ?? [], freshHrv);
     const hrvDays = new Set(hrv.map((r) => r.date));
     const missingHrv = dates.filter((d) => !hrvDays.has(d));
 
@@ -253,11 +365,12 @@ Deno.serve(async (req) => {
       }));
 
     // get_respiration_trend: trend[] of {date, avg_sleep_breaths_per_min, ...}; max 30 days a call; empty days are skipped.
-    const resp = await ranged('Respiration', 28, 'get_respiration_trend', (r) =>
+    const freshResp = await ranged('Respiration', 28, 'get_respiration_trend', (r) =>
       (((r as { trend?: unknown[] })?.trend ?? []) as Record<string, unknown>[]).flatMap((d) => {
         const sv = num(d.avg_sleep_breaths_per_min);
         return typeof d.date !== 'string' || sv === null ? [] : [{ date: d.date, s: sv }];
-      }));
+      }), undefined, nightDates) as Row[];
+    const resp = merge(history?.resp ?? [], freshResp);
     // One call that returns several weeks ending at end_date (not a date range), so it gets its own small helper.
     // The tools may return a week or two beyond the request and an unfilled week (no moderate/vigorous fields).
     const weeks = Math.ceil(days / 7) + 2;
@@ -292,7 +405,7 @@ Deno.serve(async (req) => {
     const missingResp = dates.filter((d) => !respDays.has(d));
     const partialDays = stats.filter((r) => r.p).map((r) => r.date);
 
-    if (!activities.length && !sleep.length && !hrv.length && !stats.length && !bb.length)
+    if (!activities.length && !freshSleep.length && !freshHrv.length && !stats.length && !bb.length)
       throw new GarminError('empty', 'Garmin returned no data for this window. Its tokens may have expired.');
 
     const payload = {
@@ -312,11 +425,13 @@ Deno.serve(async (req) => {
       activities, sleep, hrv, resp, bb, stats, intensity_weeks: intensityWeeks, stress_weeks: stressWeeks,
     };
 
+    dbStart = performance.now();
     const { data: pullId, error } = await db.rpc('import_garmin_pull', { payload });
-    if (error) return json({ error: 'import_failed', message: error.message }, 400);
-    return json({ ok: true, pull_id: pullId, token_expires_at: tokenExpiresAt, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length, body_battery: bb.length, stats: stats.length, respiration: resp.length, intensity_weeks: intensityWeeks.length, stress_weeks: stressWeeks.length }, warnings });
+    timing.add({ step: 'db_import', ms: timing.since(dbStart), outcome: error ? 'error' : 'ok' });
+    if (error) return json({ error: 'import_failed', message: error.message, timing: timing.done('import_failed') }, 400);
+    return json({ ok: true, pull_id: pullId, token_expires_at: tokenExpiresAt, counts: { activities: activities.length, sleep: sleep.length, hrv: hrv.length, body_battery: bb.length, stats: stats.length, respiration: resp.length, intensity_weeks: intensityWeeks.length, stress_weeks: stressWeeks.length }, warnings, mode, timing: timing.done('ok') });
   } catch (e) {
     const err = e instanceof GarminError ? e : new GarminError('internal', e instanceof Error ? e.message : 'Unknown error');
-    return json({ error: err.code, message: err.message }, err.code === 'mcp_auth' ? 502 : 500);
+    return json({ error: err.code, message: err.message, timing: timing?.done(err.code) }, err.code === 'mcp_auth' ? 502 : 500);
   }
 });
